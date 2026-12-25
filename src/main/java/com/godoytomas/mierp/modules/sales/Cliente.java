@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.sales;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import jakarta.persistence.*;
 import lombok.*;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Cliente {
 
     @Id
@@ -43,11 +45,14 @@ public class Cliente {
     private String direccion;
 
     // Módulo 8: Cuentas corrientes, saldos y límites de crédito
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal limiteCredito = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal saldoCuentaCorriente = BigDecimal.ZERO; // Positivo = nos debe
 
+    @Builder.Default
     private boolean activo = true;
 }

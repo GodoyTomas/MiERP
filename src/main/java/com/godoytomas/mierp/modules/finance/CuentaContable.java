@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.finance;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import jakarta.persistence.*;
 import lombok.*;
@@ -11,6 +12,7 @@ import lombok.*;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class CuentaContable {
 
     @Id
@@ -32,7 +34,9 @@ public class CuentaContable {
     private TipoCuenta tipo; // ACTIVO, PASIVO, PATRIMONIO_NETO, INGRESO, EGRESO
 
     // Indica si recibe asientos directos (true) o si es una cuenta agrupadora/título (false)
+    @Builder.Default
     private boolean imputable = true;
+    @Builder.Default
     private boolean activa = true;
 
     public enum TipoCuenta {

@@ -69,8 +69,17 @@ public class ConfiguradorModulosService {
                     M32_PRESUPUESTOS_FINANCIEROS, M33_COSTOS_RENTABILIDAD,
                     M38_EVALUACION_DESEMPENO, M39_RECLUTAMIENTO,
                     M47_BUSINESS_INTELLIGENCE, M50_PRONOSTICOS, M51_ANALISIS_COMPARATIVO,
-                    M52_ASISTENTE_IA, M55_PREDICCION_DEMANDA, M56_RECONOCIMIENTO_DOCUMENTAL_OCR,
-                    M59_SEGURIDAD_AVANZADA
+                    M52_ASISTENTE_IA, M53_AUTOMATIZACION_PROCESOS, M55_PREDICCION_DEMANDA,
+                    M56_RECONOCIMIENTO_DOCUMENTAL_OCR, M59_SEGURIDAD_AVANZADA
+            ));
+        }
+
+        // 8. Suite Corporativa de Integraciones, Portales y Automatización (Gran Empresa)
+        if (empresa.getTamano() == Empresa.TamanoEmpresa.GRAN_EMPRESA) {
+            modulos.addAll(EnumSet.of(
+                    M60_COPIAS_SEGURIDAD, M61_API_INTEGRACIONES, M62_PORTAL_CLIENTES,
+                    M63_PORTAL_PROVEEDORES, M64_APLICACION_MOVIL, M65_INTEGRACION_BANCARIA,
+                    M66_ECOMMERCE
             ));
         }
 

@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.purchases;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import com.godoytomas.mierp.modules.inventory.Deposito;
@@ -16,6 +17,7 @@ import java.util.List;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class OrdenCompra {
 
     @Id
@@ -41,12 +43,14 @@ public class OrdenCompra {
     @Column(nullable = false, length = 30)
     private String numeroOrden; // Ej: "OC-2026-0001"
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 25)
     private EstadoOrden estado = EstadoOrden.BORRADOR;
 
     private LocalDate fechaEntregaEstimada;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalEstimado = BigDecimal.ZERO;
 
@@ -57,9 +61,11 @@ public class OrdenCompra {
     @Column(length = 300)
     private String observacionesRecepcion;
 
+    @Builder.Default
     @OneToMany(mappedBy = "ordenCompra", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetalleOrdenCompra> items = new ArrayList<>();
 
+    @Builder.Default
     private LocalDateTime fechaCreacion = LocalDateTime.now();
     private LocalDateTime fechaRecepcion;
 

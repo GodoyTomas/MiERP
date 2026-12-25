@@ -448,3 +448,212 @@ input[type="text"], input[type="number"], select {
     display: flex;
     gap: 0.75rem;
 }
+
+/* =========================================================================
+   COMPONENTES PREMIUM ENTERPRISE (Command Palette, POS, Gráficos, Modales)
+   ========================================================================= */
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.cmd-trigger-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cmd-trigger-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-main);
+}
+
+.kbd-badge {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    color: var(--accent);
+    font-family: monospace;
+}
+
+.cmd-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.75);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 12vh;
+    z-index: 9999;
+}
+
+.cmd-modal-backdrop.open {
+    display: flex;
+}
+
+.cmd-modal {
+    width: 100%;
+    max-width: 580px;
+    background: var(--bg-panel);
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+}
+
+.cmd-modal input {
+    width: 100%;
+    padding: 1rem 1.25rem;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-size: 1rem;
+    outline: none;
+}
+
+.cmd-results {
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 0.5rem;
+}
+
+.cmd-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 0.9rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.88rem;
+}
+
+.cmd-item:hover {
+    background: rgba(59, 130, 246, 0.2);
+}
+
+.chart-container {
+    width: 100%;
+    min-height: 210px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pos-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1.25rem;
+}
+
+.pos-products-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 0.8rem;
+    margin-top: 0.85rem;
+}
+
+.pos-product-tile {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 0.9rem;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.pos-product-tile:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+
+.pos-total-box {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid var(--success);
+    border-radius: 10px;
+    padding: 1rem;
+    margin: 1rem 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.pill-success {
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--success);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.pill-danger {
+    background: rgba(239, 68, 68, 0.16);
+    color: var(--danger);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.pill-warning {
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--warning);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+textarea {
+    width: 100%;
+    padding: 0.75rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 0.84rem;
+    resize: vertical;
+}
+
+input[type="password"], input[type="email"], input[type="range"] {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 8px;
+    font-size: 0.9rem;
+}
+
+.btn-row {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.hash-code {
+    font-family: monospace;
+    font-size: 0.74rem;
+    color: var(--accent);
+    word-break: break-all;
+}
+
+@media (max-width: 1100px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .grid-2-cols, .pos-grid { grid-template-columns: 1fr; }
+}

@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.inventory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import jakarta.persistence.*;
 import lombok.*;
@@ -14,6 +15,7 @@ import java.time.LocalDateTime;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class MovimientoStock {
 
     @Id
@@ -57,6 +59,7 @@ public class MovimientoStock {
     @Column(nullable = false, length = 80)
     private String usuarioResponsable;
 
+    @Builder.Default
     @Column(nullable = false)
     private LocalDateTime fechaHora = LocalDateTime.now();
 

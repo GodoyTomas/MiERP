@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.core.tenant;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -10,6 +11,7 @@ import lombok.*;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Sucursal {
 
     @Id
@@ -38,6 +40,8 @@ public class Sucursal {
     // Punto de venta fiscal asociado en ARCA (Ej: 1 -> 00001)
     private Integer puntoVentaArca;
 
+    @Builder.Default
     private boolean esCasaMatriz = false;
+    @Builder.Default
     private boolean activa = true;
 }

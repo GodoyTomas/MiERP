@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.sales;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import jakarta.persistence.*;
@@ -15,6 +16,7 @@ import java.util.List;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class ComprobanteVenta {
 
     @Id
@@ -43,12 +45,15 @@ public class ComprobanteVenta {
     @Column(nullable = false)
     private Long numeroComprobante;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal subtotalNeto = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalIva = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalFinal = BigDecimal.ZERO;
 
@@ -57,9 +62,11 @@ public class ComprobanteVenta {
     private String caeArca;
     private LocalDate vencimientoCaeArca;
 
+    @Builder.Default
     @OneToMany(mappedBy = "comprobante", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetalleComprobanteVenta> items = new ArrayList<>();
 
+    @Builder.Default
     private LocalDateTime fechaEmision = LocalDateTime.now();
 
     public enum TipoComprobante {

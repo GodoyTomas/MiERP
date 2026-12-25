@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.inventory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import jakarta.persistence.*;
@@ -10,6 +11,7 @@ import lombok.*;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Deposito {
 
     @Id
@@ -30,6 +32,8 @@ public class Deposito {
     @Column(nullable = false, length = 100)
     private String nombre;
 
+    @Builder.Default
     private boolean permiteDespacho = true;
+    @Builder.Default
     private boolean activo = true;
 }

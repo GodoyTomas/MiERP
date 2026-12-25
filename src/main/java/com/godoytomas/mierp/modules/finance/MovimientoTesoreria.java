@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.finance;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import jakarta.persistence.*;
@@ -12,6 +13,7 @@ import java.time.LocalDateTime;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class MovimientoTesoreria {
 
     @Id
@@ -44,8 +46,10 @@ public class MovimientoTesoreria {
     private String referenciaExterna; // Número de transferencia, cheque o cupón
 
     // Módulo 28: Conciliación bancaria
+    @Builder.Default
     private boolean conciliadoBanco = false;
 
+    @Builder.Default
     private LocalDateTime fechaMovimiento = LocalDateTime.now();
 
     public enum TipoFlujo {

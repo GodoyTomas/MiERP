@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.core.tenant;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -11,6 +12,7 @@ import java.util.Set;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Empresa {
 
     @Id
@@ -42,12 +44,14 @@ public class Empresa {
     private boolean tieneFlotaPropia;
     private boolean requiereContabilidadFormal;
 
+    @Builder.Default
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "empresa_modulos_activos", joinColumns = @JoinColumn(name = "empresa_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "modulo_codigo", length = 50)
     private Set<CodigoModulo> modulosActivos = new HashSet<>();
 
+    @Builder.Default
     @Column(nullable = false, updatable = false)
     private LocalDateTime fechaAlta = LocalDateTime.now();
 

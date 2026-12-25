@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.inventory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import jakarta.persistence.*;
 import lombok.*;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Producto {
 
     @Id
@@ -39,25 +41,32 @@ public class Producto {
     @Column(nullable = false, length = 25)
     private TipoProducto tipo; // MERCADERIA, INSUMO, PRODUCTO_TERMINADO, SERVICIO
 
+    @Builder.Default
     @Column(nullable = false, length = 20)
     private String unidadMedida = "UN"; // UN, KG, LT, MT
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal costoReposicion = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal precioVentaBase = BigDecimal.ZERO;
 
     // Alícuota para ARCA (Ej: 21.00, 10.50, 0.00)
+    @Builder.Default
     @Column(nullable = false, precision = 5, scale = 2)
     private BigDecimal alicuotaIva = new BigDecimal("21.00");
 
     // Módulo 54: Para disparar alertas inteligentes de stock bajo
+    @Builder.Default
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal stockMinimoAlerta = BigDecimal.ZERO;
 
     // Módulo 21: Indica si exige trazabilidad por lote o vencimiento
+    @Builder.Default
     private boolean controlaLote = false;
+    @Builder.Default
     private boolean activo = true;
 
     public enum TipoProducto {

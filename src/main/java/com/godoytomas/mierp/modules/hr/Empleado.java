@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.hr;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import jakarta.persistence.*;
@@ -15,6 +16,7 @@ import java.time.LocalDate;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Empleado {
 
     @Id
@@ -57,7 +59,9 @@ public class Empleado {
     private String cbuHaberes;
 
     // Módulo 38: Puntaje de última evaluación de desempeño (1 a 100)
+    @Builder.Default
     private Integer puntajeDesempeno = 100;
 
+    @Builder.Default
     private boolean activo = true;
 }

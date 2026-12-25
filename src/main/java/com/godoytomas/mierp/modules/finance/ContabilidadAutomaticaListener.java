@@ -43,31 +43,58 @@ public class ContabilidadAutomaticaListener {
                 empresa, "2.1.03.001", "IVA Débito Fiscal (ARCA)", CuentaContable.TipoCuenta.PASIVO);
 
         List<RenglonAsiento> renglones = new ArrayList<>();
+        boolean esNotaCredito = comp.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO;
 
-        // DEBE: Entra el derecho a cobrar por el total final
-        renglones.add(RenglonAsiento.builder()
-                .cuenta(ctaDeudores)
-                .debe(comp.getTotalFinal())
-                .haber(BigDecimal.ZERO)
-                .leyenda("Deudor por venta - Cliente: " + comp.getCliente().getRazonSocialNombre())
-                .build());
-
-        // HABER: Venta neta
-        renglones.add(RenglonAsiento.builder()
-                .cuenta(ctaVentas)
-                .debe(BigDecimal.ZERO)
-                .haber(comp.getSubtotalNeto())
-                .leyenda("Ingreso neto por venta")
-                .build());
-
-        // HABER: IVA Débito Fiscal (si corresponde)
-        if (comp.getTotalIva().compareTo(BigDecimal.ZERO) > 0) {
+        if (esNotaCredito) {
+            // Reversión contable para Nota de Crédito: DEBE Ventas + IVA, HABER Deudores por Ventas
             renglones.add(RenglonAsiento.builder()
-                    .cuenta(ctaIvaDebito)
-                    .debe(BigDecimal.ZERO)
-                    .haber(comp.getTotalIva())
-                    .leyenda("IVA Débito Fiscal ARCA")
+                    .cuenta(ctaVentas)
+                    .debe(comp.getSubtotalNeto())
+                    .haber(BigDecimal.ZERO)
+                    .leyenda("Reversión ingreso neto por Nota de Crédito")
                     .build());
+
+            if (comp.getTotalIva().compareTo(BigDecimal.ZERO) > 0) {
+                renglones.add(RenglonAsiento.builder()
+                        .cuenta(ctaIvaDebito)
+                        .debe(comp.getTotalIva())
+                        .haber(BigDecimal.ZERO)
+                        .leyenda("Reversión IVA Débito Fiscal ARCA")
+                        .build());
+            }
+
+            renglones.add(RenglonAsiento.builder()
+                    .cuenta(ctaDeudores)
+                    .debe(BigDecimal.ZERO)
+                    .haber(comp.getTotalFinal())
+                    .leyenda("Acreditación por Nota de Crédito - Cliente: " + comp.getCliente().getRazonSocialNombre())
+                    .build());
+        } else {
+            // DEBE: Entra el derecho a cobrar por el total final
+            renglones.add(RenglonAsiento.builder()
+                    .cuenta(ctaDeudores)
+                    .debe(comp.getTotalFinal())
+                    .haber(BigDecimal.ZERO)
+                    .leyenda("Deudor por venta - Cliente: " + comp.getCliente().getRazonSocialNombre())
+                    .build());
+
+            // HABER: Venta neta
+            renglones.add(RenglonAsiento.builder()
+                    .cuenta(ctaVentas)
+                    .debe(BigDecimal.ZERO)
+                    .haber(comp.getSubtotalNeto())
+                    .leyenda("Ingreso neto por venta")
+                    .build());
+
+            // HABER: IVA Débito Fiscal (si corresponde)
+            if (comp.getTotalIva().compareTo(BigDecimal.ZERO) > 0) {
+                renglones.add(RenglonAsiento.builder()
+                        .cuenta(ctaIvaDebito)
+                        .debe(BigDecimal.ZERO)
+                        .haber(comp.getTotalIva())
+                        .leyenda("IVA Débito Fiscal ARCA")
+                        .build());
+            }
         }
 
         AsientoContable asiento = AsientoContable.builder()

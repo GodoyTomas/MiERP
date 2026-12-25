@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MiERP | Plataforma Empresarial Multi-Tenant & IA</title>
+    <title>MiERP Enterprise | Plataforma Multi-Tenant, IA Agéntica & ARCA</title>
     <link rel="stylesheet" href="styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div class="erp-layout">
-    <!-- BARRA LATERAL DINÁMICA (Se adapta según los módulos activos de la empresa) -->
+    <!-- BARRA LATERAL DINÁMICA -->
     <aside class="sidebar">
         <div class="brand">
             <div class="brand-logo">M</div>
             <div>
                 <h1>MiERP</h1>
-                <span class="badge-version">v1.0 Enterprise</span>
+                <span class="badge-version">v2.0 Enterprise</span>
             </div>
         </div>
 
@@ -26,60 +26,74 @@
         </div>
 
         <nav class="nav-menu">
-            <div class="nav-section">NÚCLEO & ANÁLISIS</div>
-            <a href="#" class="nav-item active" data-view="dashboard" onclick="mostrarVista('dashboard')">
+            <div class="nav-section">NÚCLEO & INTELIGENCIA</div>
+            <a href="#" class="nav-item active" data-view="dashboard" onclick="return mostrarVista('dashboard', event)">
                 <span>📊</span> Dashboard & BI
             </a>
-            <a href="#" class="nav-item" data-view="catalogo" onclick="mostrarVista('catalogo')">
+            <a href="#" class="nav-item" data-view="catalogo" onclick="return mostrarVista('catalogo', event)">
                 <span>🧩</span> Matriz 66 Módulos <span id="badgeModulosCount" class="nav-badge">0/66</span>
             </a>
-            <a href="#" class="nav-item" data-view="ia" data-mod="M52_ASISTENTE_IA" onclick="mostrarVista('ia')">
-                <span>🤖</span> Copiloto IA <span class="tag-ia">IA</span>
+            <a href="#" class="nav-item" data-view="ia" data-mod="M52_ASISTENTE_IA" onclick="return mostrarVista('ia', event)">
+                <span>🤖</span> IA Agéntica, OCR & CashFlow <span class="tag-ia">IA</span>
             </a>
 
             <div class="nav-section">OPERACIONES COMERCIALES</div>
-            <a href="#" class="nav-item" data-view="ventas" data-mod="M06_VENTAS" onclick="mostrarVista('ventas')">
-                <span>🧾</span> Ventas & ARCA
+            <a href="#" class="nav-item" data-view="pos" data-mod="M10_PUNTO_DE_VENTA_POS" onclick="return mostrarVista('pos', event)">
+                <span>🖥️</span> POS Táctil Offline-First
             </a>
-            <a href="#" class="nav-item" data-view="inventario" data-mod="M18_INVENTARIO_STOCK" onclick="mostrarVista('inventario')">
+            <a href="#" class="nav-item" data-view="ventas" data-mod="M06_VENTAS" onclick="return mostrarVista('ventas', event)">
+                <span>🧾</span> Ventas & ARCA QR
+            </a>
+            <a href="#" class="nav-item" data-view="inventario" data-mod="M18_INVENTARIO_STOCK" onclick="return mostrarVista('inventario', event)">
                 <span>📦</span> Stock & Depósitos
             </a>
-            <a href="#" class="nav-item" data-view="compras" data-mod="M13_COMPRAS" onclick="mostrarVista('compras')">
+            <a href="#" class="nav-item" data-view="compras" data-mod="M13_COMPRAS" onclick="return mostrarVista('compras', event)">
                 <span>🚚</span> Compras & Proveedores
             </a>
 
-            <div class="nav-section">GESTIÓN CORPORATIVA</div>
-            <a href="#" class="nav-item" data-view="finanzas" data-mod="M26_CONTABILIDAD_GENERAL" onclick="mostrarVista('finanzas')">
-                <span>⚖️</span> Contabilidad & Caja
+            <div class="nav-section">FINANZAS, RRHH & PLANTA</div>
+            <a href="#" class="nav-item" data-view="finanzas" data-mod="M26_CONTABILIDAD_GENERAL" onclick="return mostrarVista('finanzas', event)">
+                <span>⚖️</span> Contabilidad, USD & Bancos
             </a>
-            <a href="#" class="nav-item" data-view="rrhh" data-mod="M34_GESTION_EMPLEADOS" onclick="mostrarVista('rrhh')">
-                <span>👥</span> Recursos Humanos
+            <a href="#" class="nav-item" data-view="rrhh" data-mod="M34_GESTION_EMPLEADOS" onclick="return mostrarVista('rrhh', event)">
+                <span>👥</span> RRHH, SAC & F.931
             </a>
-            <a href="#" class="nav-item" data-view="produccion" data-mod="M40_GESTION_PRODUCCION" onclick="mostrarVista('produccion')">
+            <a href="#" class="nav-item" data-view="produccion" data-mod="M40_GESTION_PRODUCCION" onclick="return mostrarVista('produccion', event)">
                 <span>🏭</span> Producción (MRP/BOM)
+            </a>
+
+            <div class="nav-section">AUTOMATIZACIÓN & CONFIANZA</div>
+            <a href="#" class="nav-item" data-view="automatizacion" data-mod="M53_AUTOMATIZACION_PROCESOS" onclick="return mostrarVista('automatizacion', event)">
+                <span>⚡</span> Workflows, Webhooks & Portales
+            </a>
+            <a href="#" class="nav-item" data-view="seguridad" data-mod="M58_AUDITORIA_SISTEMA" onclick="return mostrarVista('seguridad', event)">
+                <span>🛡️</span> Seguridad JWT, 2FA & Ledger
             </a>
         </nav>
 
         <div class="sidebar-footer">
             <div id="apiStatusIndicator" class="status-pill online">● Backend Java Conectado</div>
+            <div id="jwtUserBadge" class="text-muted" style="font-size:0.72rem; margin-bottom:0.35rem;">Sesión: Header X-Empresa-Id</div>
             <small>© 2026 Tomás Godoy<br>Todos los derechos reservados</small>
         </div>
     </aside>
 
     <!-- ÁREA PRINCIPAL DE CONTENIDO -->
     <main class="main-content">
-        <!-- Barra Superior -->
         <header class="topbar">
             <div>
                 <h2 id="vistaTitulo">Panel Central & Business Intelligence</h2>
-                <p id="vistaSubtitulo" class="text-muted">Indicadores ejecutivos en tiempo real, alertas y pronósticos</p>
+                <p id="vistaSubtitulo" class="text-muted">Indicadores ejecutivos en tiempo real, radar IA y proyecciones</p>
             </div>
-            <div class="topbar-Right">
+            <div class="topbar-right">
+                <button class="cmd-trigger-btn" onclick="abrirCommandPalette()">
+                    🔍 Buscar acción o módulo <span class="kbd-badge">Ctrl + K</span>
+                </button>
                 <span id="infoFiscalTenant" class="fiscal-pill">CUIT: -- | --</span>
             </div>
         </header>
 
-        <!-- 1. VISTA: DASHBOARD PRINCIPAL (Módulo 1 y 47-51) -->
+        <!-- 1. DASHBOARD PRINCIPAL -->
         <section id="vista-dashboard" class="vista-section active">
             <div class="kpi-grid">
                 <div class="kpi-card">
@@ -107,26 +121,31 @@
             <div class="grid-2-cols">
                 <div class="card">
                     <div class="card-header">
-                        <h4>🚨 Centro de Alertas Inteligentes (Módulo 54)</h4>
+                        <h4>📈 Análisis Financiero Visual en Tiempo Real (M47 / M49)</h4>
+                        <p class="text-muted">Comparativa instantánea de facturación, proyección, cobranzas y deuda exigible.</p>
                     </div>
-                    <ul id="listaAlertasDashboard" class="alert-list"></ul>
+                    <div id="dashboardChartSvg" class="chart-container"></div>
                 </div>
 
                 <div class="card">
                     <div class="card-header">
-                        <h4>⚡ Accesos Rápidos según Perfil de Empresa</h4>
+                        <h4>🚨 Alertas Inteligentes & Radar de Anomalías (M54)</h4>
                     </div>
-                    <div class="quick-actions">
-                        <button class="btn-primary" onclick="mostrarVista('ventas')">Emitir Factura Electrónica ARCA</button>
-                        <button class="btn-secondary" onclick="mostrarVista('inventario')">Nuevo Artículo / Stock</button>
-                        <button class="btn-secondary" onclick="mostrarVista('ia')">Consultar al Copiloto IA</button>
-                        <button class="btn-secondary" onclick="mostrarVista('catalogo')">Ver 66 Módulos del Sistema</button>
+                    <ul id="listaAlertasDashboard" class="alert-list"></ul>
+                    <div style="margin-top:1rem;">
+                        <h5 style="font-size:0.85rem; margin-bottom:0.5rem; color:var(--accent);">⚡ Exportaciones Fiscales & Accesos Directos</h5>
+                        <div class="btn-row">
+                            <button class="btn-primary" onclick="mostrarVista('pos')">🖥️ Abrir POS</button>
+                            <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/ventas/libro-iva-digital', 'libro-iva-ventas-arca.csv')">📥 Libro IVA Digital</button>
+                            <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/finanzas/libro-diario/export-csv', 'libro-diario-mierp.csv')">📥 Libro Diario CSV</button>
+                            <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/rrhh/libro-sueldos-f931', 'libro-sueldos-f931.csv')">📥 Sueldos F.931</button>
+                        </div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- 2. VISTA: ONBOARDING DE EMPRESA (Motor Dinámico) -->
+        <!-- 2. ONBOARDING DE EMPRESA -->
         <section id="vista-onboarding" class="vista-section">
             <div class="card">
                 <div class="card-header">
@@ -161,7 +180,7 @@
                                 <option value="MICRO">Microemprendimiento</option>
                                 <option value="PYME" selected>PyME</option>
                                 <option value="MEDIANA">Empresa Mediana</option>
-                                <option value="GRAN_EMPRESA">Gran Empresa / Corporación</option>
+                                <option value="GRAN_EMPRESA">Gran Empresa / Corporación (66/66)</option>
                             </select>
                         </div>
                     </div>
@@ -170,91 +189,177 @@
                     <div class="checkbox-grid">
                         <label class="check-card">
                             <input type="checkbox" id="chkPos" checked>
-                            <div>
-                                <strong>Atención en Mostrador / POS</strong>
-                                <small>Activa Caja Rápida (M10) y Códigos de Barra/QR (M23)</small>
-                            </div>
+                            <div><strong>Atención en Mostrador / POS</strong><small>Activa POS Offline-First (M10) y Códigos de Barra/QR (M23)</small></div>
                         </label>
                         <label class="check-card">
                             <input type="checkbox" id="chkStock" checked>
-                            <div>
-                                <strong>Maneja Mercadería Física y Depósitos</strong>
-                                <small>Activa Stock en Tiempo Real (M18-M22) y Alertas (M54)</small>
-                            </div>
+                            <div><strong>Maneja Mercadería Física y Depósitos</strong><small>Activa Stock en Tiempo Real (M18-M22) y Alertas (M54)</small></div>
                         </label>
                         <label class="check-card">
                             <input type="checkbox" id="chkManufactura">
-                            <div>
-                                <strong>Fábrica / Industria / Producción</strong>
-                                <small>Activa Fórmulas BOM, MRP, Calidad y Lotes (M21, M40-M46)</small>
-                            </div>
+                            <div><strong>Fábrica / Industria / Producción</strong><small>Activa Fórmulas BOM, MRP, Calidad y Lotes (M21, M40-M46)</small></div>
                         </label>
                         <label class="check-card">
                             <input type="checkbox" id="chkEmpleados">
-                            <div>
-                                <strong>Personal en Relación de Dependencia</strong>
-                                <small>Activa Legajos, Liquidación de Sueldos y Asistencia (M11, M34-M37)</small>
-                            </div>
+                            <div><strong>Personal en Relación de Dependencia</strong><small>Activa Legajos, Liquidación de Sueldos, SAC y F.931 (M34-M37)</small></div>
                         </label>
                         <label class="check-card">
                             <input type="checkbox" id="chkFlota">
-                            <div>
-                                <strong>Logística y Flota de Vehículos Propia</strong>
-                                <small>Activa Despacho, Ruteo y Mantenimiento de Flota (M24-M25)</small>
-                            </div>
+                            <div><strong>Logística y Flota de Vehículos Propia</strong><small>Activa Despacho, Ruteo y Mantenimiento de Flota (M24-M25)</small></div>
                         </label>
                         <label class="check-card">
                             <input type="checkbox" id="chkContabilidad">
-                            <div>
-                                <strong>Contabilidad Formal, BI Avanzado & IA</strong>
-                                <small>Activa Libro Diario Automático, CRM, BI y Copiloto IA (M26, M47-M56)</small>
-                            </div>
+                            <div><strong>Contabilidad Formal, BI Avanzado & IA</strong><small>Activa Libro Diario Automático, Workflows, OCR y Copiloto IA</small></div>
                         </label>
                     </div>
-
-                    <div class="form-actions">
-                        <button type="submit" class="btn-primary">Crear Empresa y Autoconfigurar Módulos</button>
-                    </div>
+                    <button type="submit" class="btn-primary">Crear Empresa y Autoconfigurar Módulos</button>
                 </form>
             </div>
         </section>
 
-        <!-- 3. VISTA: MATRIZ DE LOS 66 MÓDULOS -->
+        <!-- 3. MATRIZ DE LOS 66 MÓDULOS -->
         <section id="vista-catalogo" class="vista-section">
             <div class="card">
                 <div class="card-header">
                     <h4>🧩 Arquitectura Dinámica de los 66 Submódulos</h4>
-                    <p class="text-muted">En verde se muestran los módulos habilitados para la empresa actual; en gris los protegidos por <code>@RequiereModulo</code>.</p>
+                    <p class="text-muted">En verde se muestran los módulos habilitados para la empresa actual; en gris los protegidos por <code>@RequiereModulo</code> (HTTP 403).</p>
                 </div>
                 <div id="grid66Modulos" class="modulos-grid"></div>
             </div>
         </section>
 
-        <!-- 4. VISTA: ASISTENTE INTELIGENTE CON IA (Módulo 52) -->
+        <!-- 4. IA AGÉNTICA, OCR FACTURAS & SIMULADOR CASH-FLOW -->
         <section id="vista-ia" class="vista-section">
             <div class="card">
                 <div class="card-header">
-                    <h4>🤖 Copiloto Ejecutivo con Inteligencia Artificial (Módulo 52)</h4>
-                    <p class="text-muted">Consulta en lenguaje natural el estado de ventas, stock crítico, deuda con proveedores o proyecciones financieras.</p>
+                    <h4>🤖 Copiloto Ejecutivo Agéntico (Módulo 52 — Gemini LLM + Tool Execution)</h4>
+                    <p class="text-muted">Consulta KPIs, detecta anomalías o ejecuta reposición automática de stock generando Órdenes de Compra reales.</p>
                 </div>
                 <div id="chatIaHistorial" class="ia-chat-box">
                     <div class="ia-msg bot">
-                        Hola, soy el Asistente Inteligente de <strong>MiERP</strong>. Estoy conectado en tiempo real a los módulos de tu empresa. ¿Qué deseas analizar hoy?
+                        Hola, soy el Copiloto Agéntico de <strong>MiERP</strong>. Tengo acceso a herramientas en tiempo real de BI, Radar de Anomalías y Compras. ¿Qué deseas analizar o ejecutar?
                     </div>
                 </div>
                 <div class="ia-suggestions">
-                    <button class="chip" onclick="enviarPreguntaRapida('¿Cómo vienen las ventas y cuál es el pronóstico del próximo mes?')">📈 Analizar Ventas y Pronóstico</button>
-                    <button class="chip" onclick="enviarPreguntaRapida('¿Tenemos alertas de stock crítico en los depósitos?')">📦 Revisar Stock Crítico</button>
-                    <button class="chip" onclick="enviarPreguntaRapida('Dame un diagnóstico financiero integral de la empresa')">⚖️ Diagnóstico Integral</button>
+                    <button class="chip" onclick="enviarPreguntaRapida('¿Cómo vienen las ventas y cuál es el pronóstico?')">📈 Ventas & Pronóstico</button>
+                    <button class="chip" onclick="enviarPreguntaRapida('Detectá anomalías de márgenes, crédito o stock crítico')">🚨 Radar Anomalías</button>
+                    <button class="chip" onclick="enviarPreguntaRapida('¿Qué mercadería debemos reponer hoy?')">📦 Plan Reposición</button>
+                    <button class="chip" style="border-color:var(--success); color:var(--success);" onclick="ejecutarReposicionIA()">⚡ Ejecutar OC Automática IA</button>
                 </div>
                 <form onsubmit="consultarAsistenteIA(event)" class="ia-input-row">
                     <input type="text" id="inputPreguntaIA" required placeholder="Escribe tu consulta gerencial aquí...">
                     <button type="submit" class="btn-primary">Analizar con IA</button>
                 </form>
             </div>
+
+            <div class="grid-2-cols">
+                <!-- ESCÁNER OCR DE FACTURAS (M56) -->
+                <div class="card">
+                    <div class="card-header">
+                        <h4>📄 Escáner OCR de Facturas de Proveedores (Módulo 56)</h4>
+                        <p class="text-muted">Extrae CUIT, Comprobante, CAE de 14 dígitos, Neto, IVA y valida cuadre matemático automáticamente.</p>
+                    </div>
+                    <textarea id="ocrTextoInput" rows="6" placeholder="Pegá aquí el texto de una factura recibida o usá el ejemplo...">SIDERURGICA DEL SUR S.A.
+CUIT: 30-50123456-7
+FACTURA A Nro: 0003-00045821
+Fecha: 2026-12-20
+Subtotal Neto: $1.250.000,00
+IVA 21%: $262.500,00
+IMPORTE TOTAL: $1.512.500,00
+CAE N°: 74519827364510</textarea>
+                    <div class="btn-row" style="margin-top:0.85rem;">
+                        <button class="btn-primary" onclick="procesarFacturaOcr()">🔍 Extraer y Validar CAE (OCR)</button>
+                    </div>
+                    <div id="ocrResultadoBox" style="margin-top:1rem;"></div>
+                </div>
+
+                <!-- SIMULADOR DE CASH-FLOW 30/60/90 DÍAS (M50 / M55) -->
+                <div class="card">
+                    <div class="card-header">
+                        <h4>📉 Simulador Predictivo de Cash-Flow & Estrés Cambiario (M50)</h4>
+                        <p class="text-muted">Simulá impacto de devaluación y morosidad en tu flujo de caja a 30, 60 o 90 días.</p>
+                    </div>
+                    <div class="form-group">
+                        <label>Variación Dólar / Costos: <strong id="lblSliderUsd" class="text-accent">+15%</strong></label>
+                        <input type="range" id="simDolar" min="-10" max="60" value="15" oninput="document.getElementById('lblSliderUsd').textContent=(this.value>=0?'+':'')+this.value+'%'">
+                    </div>
+                    <div class="form-group">
+                        <label>Tasa de Morosidad Esperada: <strong id="lblSliderMora" class="text-warning">8%</strong></label>
+                        <input type="range" id="simMora" min="0" max="40" value="8" oninput="document.getElementById('lblSliderMora').textContent=this.value+'%'">
+                    </div>
+                    <div class="form-group">
+                        <label>Horizonte de Proyección</label>
+                        <select id="simDias">
+                            <option value="30">30 días</option>
+                            <option value="60">60 días</option>
+                            <option value="90" selected>90 días</option>
+                        </select>
+                    </div>
+                    <button class="btn-primary" onclick="simularCashFlow()">Simular Escenario Financiero</button>
+                    <div id="simCashFlowResultado" style="margin-top:1rem;"></div>
+                </div>
+            </div>
         </section>
 
-        <!-- 5. VISTA: INVENTARIO Y PRODUCTOS (Módulo 18) -->
+        <!-- 5. MODO POS TÁCTIL OFFLINE-FIRST (M10) -->
+        <section id="vista-pos" class="vista-section">
+            <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div>
+                        <h4>🖥️ Punto de Venta Táctil (POS) — Offline-First & Bimoneda (M10 / M23)</h4>
+                        <p class="text-muted">Escaneá SKU/código de barras, cobrá en ARS o USD y sincronizá ventas offline automáticamente.</p>
+                    </div>
+                    <div class="btn-row">
+                        <span id="posOfflineBadge" class="pill-success">● Online (0 en cola offline)</span>
+                        <button class="btn-secondary" onclick="sincronizarColaPosOffline()">🔄 Sincronizar Cola</button>
+                    </div>
+                </div>
+
+                <div class="pos-grid">
+                    <div>
+                        <div class="ia-input-row">
+                            <input type="text" id="posScanInput" placeholder="Escanear código de barras o buscar SKU/nombre..." oninput="renderizarCatalogoPos()">
+                            <select id="posMoneda" style="max-width:130px;" onchange="renderizarCarritoPos()">
+                                <option value="ARS">ARS ($)</option>
+                                <option value="USD">USD (u$s)</option>
+                            </select>
+                        </div>
+                        <div id="posProductosGrid" class="pos-products-grid"></div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:0; background:var(--bg-panel);">
+                        <h4 style="margin-bottom:0.75rem;">🛒 Carrito de Caja Rápida</h4>
+                        <div class="form-group">
+                            <label>Cliente / Consumidor Final</label>
+                            <input type="text" id="posCliente" value="Consumidor Final">
+                        </div>
+                        <div class="form-group">
+                            <label>Comprobante ARCA</label>
+                            <select id="posTipoComp">
+                                <option value="TICKET_POS">Ticket Fiscal POS (Cod. 083)</option>
+                                <option value="FACTURA_B">Factura B (Cod. 006)</option>
+                                <option value="FACTURA_A">Factura A (Cod. 001)</option>
+                                <option value="FACTURA_C">Factura C (Cod. 011)</option>
+                            </select>
+                        </div>
+                        <table class="erp-table">
+                            <thead><tr><th>Artículo</th><th>Cant</th><th>Subtotal</th><th></th></tr></thead>
+                            <tbody id="posCarritoBody"></tbody>
+                        </table>
+                        <div class="pos-total-box">
+                            <span>TOTAL A COBRAR</span>
+                            <strong id="posTotalDisplay" style="font-size:1.35rem;">$0,00</strong>
+                        </div>
+                        <div class="btn-row">
+                            <button class="btn-primary" style="flex:1;" onclick="finalizarVentaPos()">✅ Cobrar y Emitir ARCA</button>
+                            <button class="btn-secondary" onclick="vaciarCarritoPos()">Vaciar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. INVENTARIO Y PRODUCTOS -->
         <section id="vista-inventario" class="vista-section">
             <div class="grid-2-cols">
                 <div class="card">
@@ -310,7 +415,7 @@
             </div>
         </section>
 
-        <!-- 6. VISTA: VENTAS Y FACTURACIÓN ELECTRÓNICA ARCA (Módulos 6, 8 y 9) -->
+        <!-- 7. VENTAS Y FACTURACIÓN ARCA -->
         <section id="vista-ventas" class="vista-section">
             <div class="grid-2-cols">
                 <div class="card">
@@ -323,6 +428,7 @@
                                     <option value="FACTURA_A">Factura Electrónica A</option>
                                     <option value="FACTURA_B">Factura Electrónica B</option>
                                     <option value="FACTURA_C">Factura Electrónica C</option>
+                                    <option value="NOTA_CREDITO">Nota de Crédito</option>
                                     <option value="PRESUPUESTO">Presupuesto Comercial</option>
                                 </select>
                             </div>
@@ -339,15 +445,18 @@
                                 <input type="number" step="0.01" id="vtaNeto" required value="250000">
                             </div>
                         </div>
-                        <button type="submit" class="btn-primary">Autorizar CAE en ARCA y Contabilizar</button>
+                        <div class="btn-row">
+                            <button type="submit" class="btn-primary">Autorizar CAE en ARCA y Contabilizar</button>
+                            <button type="button" class="btn-secondary" onclick="descargarCsvEndpoint('/api/ventas/libro-iva-digital', 'libro-iva-ventas-arca.csv')">📥 Libro IVA Digital</button>
+                        </div>
                     </form>
                 </div>
 
                 <div class="card">
-                    <div class="card-header"><h4>📑 Comprobantes Emitidos y CAE ARCA</h4></div>
+                    <div class="card-header"><h4>📑 Comprobantes Emitidos, CAE & QR Oficial ARCA</h4></div>
                     <table class="erp-table">
                         <thead>
-                        <tr><th>Comprobante</th><th>Neto</th><th>IVA (21%)</th><th>Total</th><th>CAE ARCA</th><th>Acción</th></tr>
+                        <tr><th>Comprobante</th><th>Neto</th><th>IVA</th><th>Total</th><th>CAE ARCA</th><th>Acción</th></tr>
                         </thead>
                         <tbody id="tablaVentas"></tbody>
                     </table>
@@ -355,12 +464,12 @@
             </div>
         </section>
 
-        <!-- 7. VISTA: COMPRAS Y PROVEEDORES (Módulos 13 al 17) -->
+        <!-- 8. COMPRAS Y PROVEEDORES -->
         <section id="vista-compras" class="vista-section">
             <div class="card">
                 <div class="card-header">
                     <h4>🚚 Gestión de Proveedores, Órdenes de Compra y Recepción (M13 - M17)</h4>
-                    <p class="text-muted">Al registrar la recepción conforme, el evento <code>MercaderiaRecibidaEvent</code> actualiza el costo de reposición, suma el stock y genera el asiento en el Libro Diario.</p>
+                    <p class="text-muted">Al registrar la recepción conforme, <code>MercaderiaRecibidaEvent</code> actualiza el costo, suma stock, genera asiento en Libro Diario y encola evento Outbox.</p>
                 </div>
                 <table class="erp-table">
                     <thead>
@@ -371,12 +480,59 @@
             </div>
         </section>
 
-        <!-- 8. VISTA: CONTABILIDAD GENERAL Y PARTIDA DOBLE (Módulo 26) -->
+        <!-- 9. FINANZAS, BIMONEDA USD & CONCILIACIÓN BANCARIA -->
         <section id="vista-finanzas" class="vista-section">
+            <div class="grid-2-cols">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>💱 Gestión Bimoneda ARS / USD (BNA, MEP, CCL)</h4>
+                        <p class="text-muted">Actualizá cotizaciones de referencia y convertí importes para listas de precios y cobranzas.</p>
+                    </div>
+                    <form onsubmit="guardarCotizacionUsd(event)" class="form-grid">
+                        <div class="form-group">
+                            <label>Tipo de Cambio</label>
+                            <select id="cotTipo">
+                                <option value="BNA_OFICIAL">USD BNA Oficial</option>
+                                <option value="MEP">USD MEP (Bolsa)</option>
+                                <option value="CCL">USD CCL</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Compra ($)</label>
+                            <input type="number" step="0.01" id="cotCompra" value="1120" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Venta ($)</label>
+                            <input type="number" step="0.01" id="cotVenta" value="1160" required>
+                        </div>
+                        <div class="form-group" style="display:flex; align-items:flex-end;">
+                            <button type="submit" class="btn-primary" style="width:100%;">Actualizar Cotización</button>
+                        </div>
+                    </form>
+                    <div id="cotizacionesResumen" class="text-muted" style="font-size:0.85rem;"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🏦 Conciliación Bancaria Inteligente (M28 / M65)</h4>
+                        <p class="text-muted">Pegá renglones del extracto bancario (`REFERENCIA;MONTO;DESCRIPCION`) para cruzar contra Tesorería.</p>
+                    </div>
+                    <textarea id="extractoBancoInput" rows="4">TRF-99812;420000;Cobro Distribuidora Litoral
+DEB-77410;185000;Pago Siderurgica Sur</textarea>
+                    <div class="btn-row" style="margin-top:0.75rem;">
+                        <button class="btn-primary" onclick="ejecutarConciliacionBancaria()">⚡ Conciliar Automáticamente</button>
+                    </div>
+                    <div id="resultadoConciliacion" style="margin-top:0.85rem;"></div>
+                </div>
+            </div>
+
             <div class="card">
-                <div class="card-header">
-                    <h4>⚖️ Libro Diario General — Motor Automático de Partida Doble (Módulo 26)</h4>
-                    <p class="text-muted">Asientos generados automáticamente por <code>ContabilidadAutomaticaListener</code> al confirmar ventas o compras (&sum; Debe = &sum; Haber).</p>
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>⚖️ Libro Diario General — Motor Automático de Partida Doble (Módulo 26)</h4>
+                        <p class="text-muted">Asientos balanceados (&sum; Debe = &sum; Haber) generados por eventos de negocio.</p>
+                    </div>
+                    <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/finanzas/libro-diario/export-csv', 'libro-diario-mierp.csv')">📥 Exportar Excel / CSV</button>
                 </div>
                 <table class="erp-table">
                     <thead>
@@ -387,18 +543,25 @@
             </div>
         </section>
 
-        <!-- 9. VISTA: RECURSOS HUMANOS Y LIQUIDACIÓN DE SUELDOS (Módulos 34 al 39) -->
+        <!-- 10. RECURSOS HUMANOS, SAC & F.931 -->
         <section id="vista-rrhh" class="vista-section">
             <div class="card">
-                <div class="card-header">
-                    <h4>👥 Legajos y Liquidación Automática de Haberes de Ley (Módulos 34 y 35)</h4>
-                    <p class="text-muted">Cálculo automático de Antigüedad (1%/año), Presentismo (8.33%) y Retenciones de Ley Argentina (Jubilación 11%, Ley 19.032 3%, Obra Social 3%).</p>
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>👥 Legajos, Liquidación de Haberes, SAC & Libro F.931 (Módulos 34 - 36)</h4>
+                        <p class="text-muted">Antigüedad, Presentismo por asistencia real, Horas Extras 50%/100%, SAC (Aguinaldo) y Retenciones de Ley (17%).</p>
+                    </div>
+                    <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/rrhh/libro-sueldos-f931', 'libro-sueldos-f931.csv')">📥 Exportar Libro F.931 (CSV)</button>
                 </div>
                 <div class="form-grid" style="margin-bottom: 1rem;">
                     <input type="text" id="rrhhNombre" placeholder="Apellido y Nombre (Ej: Pérez Juan)">
                     <input type="text" id="rrhhCargo" placeholder="Cargo (Ej: Analista Contable)">
                     <input type="number" id="rrhhBasico" placeholder="Sueldo Básico Bruto ($)" value="950000">
-                    <button class="btn-primary" onclick="simularLiquidacionSueldo()">Liquidar Recibo de Sueldo</button>
+                    <label class="check-card" style="padding:0.55rem 0.75rem;">
+                        <input type="checkbox" id="rrhhIncluirSac">
+                        <div><strong>Incluir SAC</strong><small>Aguinaldo +50%</small></div>
+                    </label>
+                    <button class="btn-primary" onclick="simularLiquidacionSueldo()">Liquidar Recibo</button>
                 </div>
                 <table class="erp-table">
                     <thead>
@@ -409,7 +572,7 @@
             </div>
         </section>
 
-        <!-- 10. VISTA: PRODUCCIÓN, MRP Y LISTAS DE MATERIALES BOM (Módulos 40 al 46) -->
+        <!-- 11. PRODUCCIÓN -->
         <section id="vista-produccion" class="vista-section">
             <div class="card">
                 <div class="card-header">
@@ -424,7 +587,143 @@
                 </table>
             </div>
         </section>
+
+        <!-- 12. AUTOMATIZACIÓN, WORKFLOWS, WEBHOOKS, OUTBOX & PORTALES -->
+        <section id="vista-automatizacion" class="vista-section">
+            <div class="grid-2-cols">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>⚡ Constructor de Workflows No-Code (Módulo 53)</h4>
+                        <p class="text-muted">Reglas automáticas disparadas por eventos de negocio sin escribir código.</p>
+                    </div>
+                    <form onsubmit="crearWorkflowNoCode(event)" class="form-grid">
+                        <div class="form-group">
+                            <label>Nombre de la Regla *</label>
+                            <input type="text" id="wfNombre" required placeholder="Ej: Aprobación en Ventas > $2M">
+                        </div>
+                        <div class="form-group">
+                            <label>Disparador</label>
+                            <select id="wfDisparador">
+                                <option value="VENTA_ALTO_MONTO">Venta de Alto Monto</option>
+                                <option value="VENTA_CONFIRMADA">Venta Confirmada</option>
+                                <option value="STOCK_BAJO">Stock Debajo del Mínimo</option>
+                                <option value="MERCADERIA_RECIBIDA">Mercadería Recibida</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Umbral ($)</label>
+                            <input type="number" id="wfUmbral" value="500000">
+                        </div>
+                        <div class="form-group">
+                            <label>Acción Automática</label>
+                            <select id="wfAccion">
+                                <option value="NOTIFICAR_GERENCIA">Notificar a Gerencia</option>
+                                <option value="CREAR_OC_BORRADOR">Crear OC Borrador</option>
+                                <option value="DISPARAR_WEBHOOK">Disparar Webhook HMAC</option>
+                                <option value="SOLICITAR_APROBACION">Solicitar Aprobación</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary">Crear Regla Workflow</button>
+                    </form>
+                    <table class="erp-table" style="margin-top:1rem;">
+                        <thead><tr><th>Regla</th><th>Disparador</th><th>Acción</th><th>Ejecuciones</th></tr></thead>
+                        <tbody id="tablaWorkflows"></tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🔗 Webhooks HMAC-SHA256, Outbox & E-Commerce (M61 / M66)</h4>
+                        <p class="text-muted">Sincronización omnicanal y entrega confiable de eventos con firma criptográfica.</p>
+                    </div>
+                    <form onsubmit="registrarWebhook(event)" class="form-grid">
+                        <input type="text" id="whNombre" required placeholder="Integración (Ej: Tiendanube / ML)">
+                        <input type="text" id="whUrl" required placeholder="https://api.mitienda.com/webhook">
+                        <button type="submit" class="btn-primary">+ Suscribir Webhook</button>
+                    </form>
+                    <div class="btn-row" style="margin:0.85rem 0;">
+                        <button class="btn-secondary" onclick="sincronizarEcommerce('MERCADOLIBRE')">🛒 Sync Mercado Libre</button>
+                        <button class="btn-secondary" onclick="sincronizarEcommerce('TIENDANUBE')">☁️ Sync Tiendanube</button>
+                        <button class="btn-primary" onclick="procesarOutboxEventos()">▶ Procesar Outbox</button>
+                    </div>
+                    <div id="outboxResumenBox" class="text-muted" style="font-size:0.84rem;"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h4>🌐 Portales de Autogestión Clientes & Proveedores (M62 / M63)</h4>
+                    <p class="text-muted">Consultá la vista pública que ven tus clientes (facturas y saldo) o proveedores (órdenes de compra).</p>
+                </div>
+                <div class="ia-input-row">
+                    <select id="portalTipo" style="max-width:220px;" onchange="actualizarCuitPortalPorDefecto()">
+                        <option value="cliente">Portal Clientes (M62)</option>
+                        <option value="proveedor">Portal Proveedores (M63)</option>
+                    </select>
+                    <input type="text" id="portalCuitInput" value="30-71009988-2" placeholder="CUIT / DNI del cliente o proveedor">
+                    <button class="btn-primary" onclick="consultarPortalAutogestion()">Previsualizar Portal</button>
+                </div>
+                <div id="portalPreviewBox" style="margin-top:1rem;"></div>
+            </div>
+        </section>
+
+        <!-- 13. SEGURIDAD JWT, 2FA TOTP & AUDITORÍA HASH-CHAIN -->
+        <section id="vista-seguridad" class="vista-section">
+            <div class="grid-2-cols">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🔐 Autenticación JWT Corporativa & 2FA TOTP (M03 / M59)</h4>
+                        <p class="text-muted">Iniciá sesión para operar con token firmado HMAC-SHA256 y activar 2FA compatible con Google Authenticator.</p>
+                    </div>
+                    <form onsubmit="iniciarSesionJwt(event)">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Email Corporativo</label>
+                                <input type="email" id="authEmail" value="admin@metalnea.com.ar" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Contraseña</label>
+                                <input type="password" id="authPassword" value="MiERP2026!" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Código 2FA TOTP (si está activo)</label>
+                                <input type="text" id="authTotp" placeholder="6 dígitos (opcional)">
+                            </div>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" class="btn-primary">🔑 Iniciar Sesión JWT</button>
+                            <button type="button" class="btn-secondary" onclick="configurarMfa2FA()">📱 Configurar 2FA TOTP</button>
+                            <button type="button" class="btn-secondary" onclick="cerrarSesionJwt()">Salir</button>
+                        </div>
+                    </form>
+                    <div id="authMfaBox" style="margin-top:1rem;"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                        <div>
+                            <h4>⛓️ Auditoría Inmutable SHA-256 (Ledger M58)</h4>
+                            <p class="text-muted">Cada operación encadena su hash SHA-256 con el registro anterior para detectar cualquier alteración.</p>
+                        </div>
+                        <button class="btn-primary" onclick="verificarCadenaAuditoria()">✅ Verificar Integridad SHA-256</button>
+                    </div>
+                    <div id="verificacionCadenaBox" style="margin-bottom:0.85rem;"></div>
+                    <table class="erp-table">
+                        <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Hash SHA-256</th></tr></thead>
+                        <tbody id="tablaAuditoria"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
+</div>
+
+<!-- COMMAND PALETTE MODAL (Ctrl + K) -->
+<div id="cmdPaletteBackdrop" class="cmd-modal-backdrop" onclick="if(event.target===this) cerrarCommandPalette()">
+    <div class="cmd-modal">
+        <input type="text" id="cmdPaletteInput" placeholder="Escribí un módulo o acción (ej: POS, OCR, Cash-Flow, IVA, Auditoría)..." oninput="filtrarCommandPalette()">
+        <div id="cmdPaletteResults" class="cmd-results"></div>
+    </div>
 </div>
 
 <script src="app.js"></script>

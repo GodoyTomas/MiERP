@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.finance;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import jakarta.persistence.*;
 import lombok.*;
@@ -14,6 +15,7 @@ import java.util.List;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class AsientoContable {
 
     @Id
@@ -24,6 +26,7 @@ public class AsientoContable {
     @JoinColumn(name = "empresa_id", nullable = false)
     private Empresa empresa;
 
+    @Builder.Default
     @Column(nullable = false)
     private LocalDate fechaContable = LocalDate.now();
 
@@ -33,16 +36,21 @@ public class AsientoContable {
     @Column(length = 60)
     private String comprobanteOrigen;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalDebe = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalHaber = BigDecimal.ZERO;
 
+    @Builder.Default
     private boolean automatico = true;
 
+    @Builder.Default
     @OneToMany(mappedBy = "asiento", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RenglonAsiento> renglones = new ArrayList<>();
 
+    @Builder.Default
     private LocalDateTime fechaRegistro = LocalDateTime.now();
 }

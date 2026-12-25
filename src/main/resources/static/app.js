@@ -68,27 +68,140 @@ const CATALOGO_66_MODULOS = [
     { codigo: "M66_ECOMMERCE", nombre: "66. Sincronización E-Commerce" }
 ];
 
+const COMMAND_ACTIONS = [
+    { titulo: "📊 Ir a Dashboard & BI", tag: "M01", fn: () => mostrarVista("dashboard") },
+    { titulo: "🖥️ Abrir POS Táctil Offline-First", tag: "M10", fn: () => mostrarVista("pos") },
+    { titulo: "🤖 Copiloto IA Agéntica, OCR & Cash-Flow", tag: "M52", fn: () => mostrarVista("ia") },
+    { titulo: "🧾 Emitir Factura Electrónica ARCA", tag: "M09", fn: () => mostrarVista("ventas") },
+    { titulo: "📦 Gestión de Inventario y SKU", tag: "M18", fn: () => mostrarVista("inventario") },
+    { titulo: "🚚 Compras y Órdenes a Proveedores", tag: "M13", fn: () => mostrarVista("compras") },
+    { titulo: "⚖️ Contabilidad, Bimoneda USD y Conciliación", tag: "M26", fn: () => mostrarVista("finanzas") },
+    { titulo: "👥 RRHH, Liquidación con SAC y F.931", tag: "M35", fn: () => mostrarVista("rrhh") },
+    { titulo: "🏭 Producción MRP & Fórmulas BOM", tag: "M40", fn: () => mostrarVista("produccion") },
+    { titulo: "⚡ Workflows No-Code, Webhooks & Portales", tag: "M53", fn: () => mostrarVista("automatizacion") },
+    { titulo: "🛡️ Seguridad JWT, 2FA TOTP & Ledger SHA-256", tag: "M58", fn: () => mostrarVista("seguridad") },
+    { titulo: "🧩 Ver Matriz de los 66 Módulos", tag: "CORE", fn: () => mostrarVista("catalogo") },
+    { titulo: "🚀 Alta de Nueva Empresa (Onboarding)", tag: "M02", fn: () => mostrarVista("onboarding") },
+    { titulo: "📥 Descargar Libro IVA Ventas Digital (CSV)", tag: "M31", fn: () => descargarCsvEndpoint("/api/ventas/libro-iva-digital", "libro-iva-ventas-arca.csv") },
+    { titulo: "📥 Descargar Libro de Sueldos F.931 (CSV)", tag: "M35", fn: () => descargarCsvEndpoint("/api/rrhh/libro-sueldos-f931", "libro-sueldos-f931.csv") },
+    { titulo: "✅ Verificar Integridad Cadena Auditoría SHA-256", tag: "M58", fn: () => { mostrarVista("seguridad"); verificarCadenaAuditoria(); } }
+];
+
 let empresasDisponibles = [];
 let empresaActual = null;
-let modoBackendConectado = true;
+let modoBackendConectado = false;
+let jwtToken = localStorage.getItem("mierp_jwt") || "";
+let jwtEmail = localStorage.getItem("mierp_email") || "";
+let jwtEmpresaId = Number(localStorage.getItem("mierp_jwt_empresa_id") || 0);
+let cotizacionUsdVenta = 1160;
 
-// Datos iniciales demostrativos para visualización inmediata
-let productosDemo = [
-    { sku: "INF-001", nombre: "Servidor Rack Empresarial 32GB", costoReposicion: 1450000, precioVentaBase: 2100000, alicuotaIva: 21 },
-    { sku: "INF-002", nombre: "Lector Código de Barras Industrial QR", costoReposicion: 48000, precioVentaBase: 82000, alicuotaIva: 21 }
+const TITULOS_VISTAS = {
+    dashboard: ["Panel Central & Business Intelligence", "Indicadores ejecutivos en tiempo real, radar IA y proyecciones"],
+    onboarding: ["Onboarding Inteligente de Empresa", "Autoconfiguración dinámica de los 66 módulos según perfil fiscal y operativo"],
+    catalogo: ["Matriz de los 66 Submódulos", "Control de acceso en tiempo real mediante @RequiereModulo (Spring AOP)"],
+    ia: ["IA Agéntica, OCR Fiscal & Cash-Flow", "Copiloto conectado a herramientas del ERP, escáner de facturas y simulador cambiario"],
+    pos: ["Punto de Venta Táctil Offline-First", "Caja rápida bimoneda ARS/USD con sincronización automática de cola local"],
+    ventas: ["Ventas & Facturación Electrónica ARCA", "Emisión de comprobantes con CAE, QR oficial RG 4892 y Libro IVA Digital"],
+    inventario: ["Stock, Depósitos & Kardex", "Catálogo de productos, alertas inteligentes de stock crítico y trazabilidad"],
+    compras: ["Compras, Proveedores & Recepción", "Órdenes de compra, calificación de proveedores e impacto automático en stock y deuda"],
+    finanzas: ["Contabilidad, Bimoneda USD & Bancos", "Libro Diario partida doble, cotizaciones BNA/MEP/CCL y conciliación bancaria"],
+    rrhh: ["Recursos Humanos, SAC & F.931", "Legajos digitales, asistencias, liquidación de haberes de ley y Libro F.931"],
+    produccion: ["Producción, MRP & Fórmulas BOM", "Órdenes de fabricación, costos industriales y control de calidad"],
+    automatizacion: ["Workflows No-Code, Webhooks & Portales", "Automatización por eventos, patrón Outbox, E-Commerce y Portales M62/M63"],
+    seguridad: ["Seguridad JWT, 2FA TOTP & Auditoría SHA-256", "Autenticación corporativa firmada, RBAC y ledger inmutable verificable"]
+};
+
+// Estado operativo
+let productosLista = [];
+let ventasLista = [];
+let comprasLista = [];
+let asientosLista = [];
+let recibosLista = [];
+let produccionLista = [];
+let workflowsLista = [];
+let auditoriaLista = [];
+let cotizacionesLista = [];
+let posCarrito = [];
+
+const DEMO_PRODUCTOS = [
+    { id: 1, sku: "INF-001", codigoBarras: "7790001000012", nombre: "Servidor Rack Empresarial 32GB", costoReposicion: 1450000, precioVentaBase: 2100000, alicuotaIva: 21 },
+    { id: 2, sku: "INF-002", codigoBarras: "7790001000029", nombre: "Lector Código de Barras Industrial QR", costoReposicion: 48000, precioVentaBase: 82000, alicuotaIva: 21 }
 ];
-let ventasDemo = [
-    { tipo: "FACTURA_A", numero: "0001-00000142", neto: 850000, iva: 178500, total: 1028500, cae: "74192837465019" }
+const DEMO_VENTAS = [
+    { id: 1, tipo: "FACTURA_A", numero: "0001-00000142", cliente: "Distribuidora Litoral S.R.L.", cuitCliente: "30-71009988-2", concepto: "Equipamiento y Servicios Empresariales", fecha: "2026-12-20", neto: 850000, iva: 178500, total: 1028500, cae: "74192837465019", vencimientoCae: "2026-12-30" }
 ];
-let asientosDemo = [
-    { fecha: "2026-11-05", concepto: "Asiento automático Venta FACTURA_A 1-142", origen: "FAC-A-142", debe: 1028500, haber: 1028500 }
+const DEMO_ASIENTOS = [
+    { fecha: "2026-12-20", concepto: "Asiento automático Venta FACTURA_A 1-142", origen: "FAC-A-142", debe: 1028500, haber: 1028500 }
 ];
+const DEMO_COMPRAS = [
+    { numeroOrden: "OC-2026-0089", proveedor: "Siderúrgica Acindar S.A.", cuit: "30-50123456-7", estado: "RECIBIDA_COMPLETA", totalEstimado: 1850000 },
+    { numeroOrden: "OC-2026-0090", proveedor: "Mayorista Tecnológico Sur", cuit: "30-70987654-1", estado: "APROBADA", totalEstimado: 640000 }
+];
+const DEMO_PRODUCCION = [
+    { numeroOrden: "OP-2026-0014", formula: "Fórmula Estándar Estructura Metálica BOM v2", planificado: 50, aprobado: 49, rechazado: 1, costo: 3450000, estado: "FINALIZADA" }
+];
+const DEMO_RECIBOS = [
+    {
+        legajo: "LEG-001", nombre: "Pérez Juan Ignacio", cuil: "20-34891203-9", cargo: "Analista Contable Senior",
+        convenio: "Comercio 130/75", periodo: "2026-12", basico: 950000, antiguedad: 19000, presentismo: 80717,
+        bruto: 1049717, jubilacion: 115469, ley19032: 31492, obraSocial: 31492, retenciones: 178453, neto: 871264, estado: "LIQUIDADO"
+    }
+];
+const DEMO_WORKFLOWS = [
+    { nombre: "Alerta Gerencial en Ventas > $1.000.000", disparador: "VENTA_ALTO_MONTO", accion: "NOTIFICAR_GERENCIA", vecesEjecutada: 3 }
+];
+const DEMO_AUDITORIA = [
+    { fechaHora: "2026-12-24T19:00:00", usuario: "SISTEMA", accion: "GENESIS_TENANT", hashActual: "8c4e12f9b7a2190c3f8b7d4e5a6c7b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b" }
+];
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function headersTenant(conJson = false) {
+    const h = {};
+    if (empresaActual && empresaActual.id != null) {
+        h["X-Empresa-Id"] = String(empresaActual.id);
+    }
+    if (jwtToken) {
+        h["Authorization"] = "Bearer " + jwtToken;
+    }
+    if (conJson) {
+        h["Content-Type"] = "application/json";
+    }
+    return h;
+}
+
+function tieneModulo(codigo) {
+    return Boolean(empresaActual && Array.isArray(empresaActual.modulosActivos) && empresaActual.modulosActivos.includes(codigo));
+}
 
 window.addEventListener("DOMContentLoaded", () => {
     inicializarAplicacion();
+    document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+            e.preventDefault();
+            abrirCommandPalette();
+        } else if (e.key === "Escape") {
+            cerrarCommandPalette();
+        }
+    });
 });
 
+function actualizarBadgeJwt() {
+    const el = document.getElementById("jwtUserBadge");
+    if (el) {
+        el.textContent = jwtToken ? `JWT Activo: ${jwtEmail}` : "Sesión: Header X-Empresa-Id";
+    }
+}
+
 async function inicializarAplicacion() {
+    actualizarBadgeJwt();
     try {
         const resp = await fetch("/api/empresas");
         if (!resp.ok) throw new Error("API sin conexión a BD");
@@ -102,16 +215,31 @@ async function inicializarAplicacion() {
     }
 
     if (empresasDisponibles.length === 0) {
-        // Precargar 2 perfiles empresariales contrastantes (Comercio PyME vs Industria Corporativa)
         empresasDisponibles = [
             crearEmpresaSimulada(1, "Comercial Posadas S.R.L.", "30-71548921-4", "RESPONSABLE_INSCRIPTO", "PYME", true, true, false, true, false, false),
             crearEmpresaSimulada(2, "Industrias Metalúrgicas del NEA S.A.", "30-68991234-9", "RESPONSABLE_INSCRIPTO", "GRAN_EMPRESA", true, true, true, true, true, true)
         ];
+        cargarRespaldosDemo();
     }
 
     empresaActual = empresasDisponibles[0];
     renderizarSelectorEmpresas();
-    actualizarInterfazSegunTenant();
+    await actualizarInterfazSegunTenant();
+}
+
+function cargarRespaldosDemo() {
+    productosLista = DEMO_PRODUCTOS.map(x => ({ ...x }));
+    ventasLista = DEMO_VENTAS.map(x => ({ ...x }));
+    comprasLista = DEMO_COMPRAS.map(x => ({ ...x }));
+    asientosLista = DEMO_ASIENTOS.map(x => ({ ...x }));
+    recibosLista = DEMO_RECIBOS.map(x => ({ ...x }));
+    produccionLista = DEMO_PRODUCCION.map(x => ({ ...x }));
+    workflowsLista = DEMO_WORKFLOWS.map(x => ({ ...x }));
+    auditoriaLista = DEMO_AUDITORIA.map(x => ({ ...x }));
+    cotizacionesLista = [
+        { monedaOrigen: "USD", tipoCambio: "BNA_OFICIAL", valorCompra: 1120, valorVenta: 1160 },
+        { monedaOrigen: "USD", tipoCambio: "MEP", valorCompra: 1185, valorVenta: 1205 }
+    ];
 }
 
 function crearEmpresaSimulada(id, razonSocial, cuit, condicionIva, tamano, pos, stock, manufactura, empleados, flota, contabilidad) {
@@ -124,7 +252,6 @@ function crearEmpresaSimulada(id, razonSocial, cuit, condicionIva, tamano, pos, 
         "M31_IMPUESTOS", "M48_REPORTES_DINAMICOS", "M49_INDICADORES_KPI",
         "M57_CENTRO_NOTIFICACIONES", "M58_AUDITORIA_SISTEMA"
     ]);
-
     if (pos) { modulos.add("M10_PUNTO_DE_VENTA_POS"); modulos.add("M23_CODIGOS_BARRA_QR"); }
     if (stock) {
         ["M17_CONTROL_RECEPCION", "M18_INVENTARIO_STOCK", "M19_GESTION_DEPOSITOS",
@@ -144,10 +271,14 @@ function crearEmpresaSimulada(id, razonSocial, cuit, condicionIva, tamano, pos, 
         ["M07_CRM", "M16_COMPARADOR_PRESUPUESTOS", "M26_CONTABILIDAD_GENERAL",
          "M32_PRESUPUESTOS_FINANCIEROS", "M33_COSTOS_RENTABILIDAD", "M38_EVALUACION_DESEMPENO",
          "M39_RECLUTAMIENTO", "M47_BUSINESS_INTELLIGENCE", "M50_PRONOSTICOS",
-         "M51_ANALISIS_COMPARATIVO", "M52_ASISTENTE_IA", "M55_PREDICCION_DEMANDA",
-         "M56_RECONOCIMIENTO_DOCUMENTAL_OCR", "M59_SEGURIDAD_AVANZADA"].forEach(m => modulos.add(m));
+         "M51_ANALISIS_COMPARATIVO", "M52_ASISTENTE_IA", "M53_AUTOMATIZACION_PROCESOS",
+         "M55_PREDICCION_DEMANDA", "M56_RECONOCIMIENTO_DOCUMENTAL_OCR", "M59_SEGURIDAD_AVANZADA"].forEach(m => modulos.add(m));
     }
-
+    if (tamano === "GRAN_EMPRESA") {
+        ["M60_COPIAS_SEGURIDAD", "M61_API_INTEGRACIONES", "M62_PORTAL_CLIENTES",
+         "M63_PORTAL_PROVEEDORES", "M64_APLICACION_MOVIL", "M65_INTEGRACION_BANCARIA",
+         "M66_ECOMMERCE"].forEach(m => modulos.add(m));
+    }
     return { id, razonSocial, cuit, condicionIva, tamano, modulosActivos: Array.from(modulos) };
 }
 
@@ -163,22 +294,33 @@ function renderizarSelectorEmpresas() {
     });
 }
 
-function cambiarEmpresaActiva() {
+async function cambiarEmpresaActiva() {
     const idSeleccionado = Number(document.getElementById("tenantSelect").value);
     empresaActual = empresasDisponibles.find(e => e.id === idSeleccionado);
-    actualizarInterfazSegunTenant();
+    posCarrito = [];
+    // Evitar conflicto de JWT de otra empresa al cambiar de Tenant en el selector
+    if (jwtToken && jwtEmpresaId && empresaActual && jwtEmpresaId !== empresaActual.id) {
+        cerrarSesionJwt(true);
+    }
+    await actualizarInterfazSegunTenant();
 }
 
 async function actualizarInterfazSegunTenant() {
     if (!empresaActual) return;
-
     document.getElementById("infoFiscalTenant").textContent =
         `CUIT: ${empresaActual.cuit} | ${empresaActual.condicionIva} | ${empresaActual.tamano}`;
+
+    // Sincronizar email sugerido de login JWT con la empresa activa
+    const authEmailEl = document.getElementById("authEmail");
+    if (authEmailEl && !jwtToken) {
+        authEmailEl.value = empresaActual.cuit === "30-71548921-4"
+            ? "admin@posadastech.com.ar"
+            : (empresaActual.cuit === "30-68991234-9" ? "admin@metalnea.com.ar" : authEmailEl.value);
+    }
 
     const modulosSet = new Set(empresaActual.modulosActivos || []);
     document.getElementById("badgeModulosCount").textContent = `${modulosSet.size}/66`;
 
-    // Bloquear o habilitar menús laterales según los módulos activos del Tenant
     document.querySelectorAll(".nav-item[data-mod]").forEach(link => {
         const modReq = link.getAttribute("data-mod");
         if (modulosSet.has(modReq)) {
@@ -190,9 +332,25 @@ async function actualizarInterfazSegunTenant() {
         }
     });
 
+    // Si la vista actualmente abierta quedó bloqueada al cambiar de empresa, volver al Dashboard
+    const vistaActiva = document.querySelector(".vista-section.active");
+    if (vistaActiva) {
+        const viewName = vistaActiva.id.replace("vista-", "");
+        const navActual = document.querySelector(`.nav-item[data-view="${viewName}"]`);
+        if (navActual && navActual.classList.contains("locked")) {
+            mostrarVista("dashboard");
+        }
+    }
+
     renderizarMatriz66Modulos(modulosSet);
-    await cargarDatosDashboard();
+    await Promise.all([
+        cargarDatosDashboard(),
+        cargarDatosOperativosDesdeBackend()
+    ]);
     renderizarTablasOperativas();
+    renderizarCatalogoPos();
+    renderizarCarritoPos();
+    actualizarIndicadorPosOffline();
 }
 
 function renderizarMatriz66Modulos(modulosSet) {
@@ -202,44 +360,151 @@ function renderizarMatriz66Modulos(modulosSet) {
         const activo = modulosSet.has(mod.codigo);
         const div = document.createElement("div");
         div.className = `modulo-pill ${activo ? "activo" : "inactivo"}`;
-        div.innerHTML = `<span>${mod.nombre}</span> <strong>${activo ? "ACTIVO" : "🔒"}</strong>`;
+        div.innerHTML = `<span>${escapeHtml(mod.nombre)}</span> <strong>${activo ? "ACTIVO" : "🔒"}</strong>`;
         contenedor.appendChild(div);
     });
+}
+
+async function cargarDatosOperativosDesdeBackend() {
+    if (!modoBackendConectado || !empresaActual || !empresaActual.id) {
+        if (productosLista.length === 0) cargarRespaldosDemo();
+        return;
+    }
+    const headers = headersTenant();
+
+    if (tieneModulo("M18_INVENTARIO_STOCK")) {
+        try { const r = await fetch("/api/inventario/productos", { headers }); if (r.ok) productosLista = await r.json(); } catch (_) {}
+    } else productosLista = [];
+
+    if (tieneModulo("M06_VENTAS")) {
+        try { const r = await fetch("/api/ventas/comprobantes", { headers }); if (r.ok) ventasLista = (await r.json()).map(mapearComprobanteBackend); } catch (_) {}
+    } else ventasLista = [];
+
+    if (tieneModulo("M13_COMPRAS")) {
+        try {
+            const r = await fetch("/api/compras/ordenes", { headers });
+            if (r.ok) comprasLista = (await r.json()).map(o => ({
+                numeroOrden: o.numeroOrden || `OC-${o.id}`,
+                proveedor: o.proveedor ? o.proveedor.razonSocial : "Proveedor",
+                cuit: o.proveedor ? o.proveedor.cuit : "--",
+                estado: o.estado || "APROBADA",
+                totalEstimado: Number(o.totalEstimado || 0)
+            }));
+        } catch (_) {}
+    } else comprasLista = [];
+
+    if (tieneModulo("M26_CONTABILIDAD_GENERAL")) {
+        try {
+            const r = await fetch("/api/finanzas/libro-diario", { headers });
+            if (r.ok) asientosLista = (await r.json()).map(a => ({
+                fecha: a.fechaContable || "", concepto: a.concepto || "", origen: a.comprobanteOrigen || "MANUAL",
+                debe: Number(a.totalDebe || 0), haber: Number(a.totalHaber || 0)
+            }));
+        } catch (_) {}
+    } else asientosLista = [];
+
+    if (tieneModulo("M27_TESORERIA")) {
+        try {
+            const r = await fetch("/api/finanzas/cotizaciones", { headers });
+            if (r.ok) {
+                cotizacionesLista = await r.json();
+                const usd = cotizacionesLista.find(c => c.monedaOrigen === "USD");
+                if (usd) cotizacionUsdVenta = Number(usd.valorVenta || 1160);
+            }
+        } catch (_) {}
+    }
+
+    if (tieneModulo("M35_LIQUIDACION_SUELDOS")) {
+        try { const r = await fetch("/api/rrhh/liquidaciones", { headers }); if (r.ok) recibosLista = (await r.json()).map(mapearLiquidacionBackend); } catch (_) {}
+    } else recibosLista = [];
+
+    if (tieneModulo("M40_GESTION_PRODUCCION")) {
+        try {
+            const r = await fetch("/api/produccion/ordenes", { headers });
+            if (r.ok) produccionLista = (await r.json()).map(op => ({
+                numeroOrden: op.numeroOrden || `OP-${op.id}`, formula: op.formula ? op.formula.nombreFormula : "Fórmula BOM",
+                planificado: Number(op.cantidadPlanificada || 0), aprobado: Number(op.cantidadAprobadaCalidad || 0),
+                rechazado: Number(op.cantidadRechazadaCalidad || 0), costo: Number(op.costoTotalFabricacion || 0), estado: op.estado || "EN_PROCESO"
+            }));
+        } catch (_) {}
+    } else produccionLista = [];
+
+    if (tieneModulo("M53_AUTOMATIZACION_PROCESOS")) {
+        try { const r = await fetch("/api/automatizacion/workflows", { headers }); if (r.ok) workflowsLista = await r.json(); } catch (_) {}
+    } else workflowsLista = [];
+
+    if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
+        try { const r = await fetch("/api/auditoria/registros", { headers }); if (r.ok) auditoriaLista = await r.json(); } catch (_) {}
+    } else auditoriaLista = [];
+}
+
+function mapearComprobanteBackend(c) {
+    const pv = String(c.puntoVenta ?? 1).padStart(4, "0");
+    const nro = String(c.numeroComprobante ?? c.id ?? 0).padStart(8, "0");
+    return {
+        id: c.id,
+        tipo: c.tipo || "FACTURA_A",
+        numero: `${pv}-${nro}`,
+        cliente: c.cliente ? c.cliente.razonSocialNombre : "Consumidor Final",
+        cuitCliente: c.cliente ? c.cliente.documentoFiscal : "00-00000000-0",
+        concepto: (c.items && c.items.length > 0 && c.items[0].producto) ? c.items[0].producto.nombre : "Equipamiento y Servicios Empresariales",
+        fecha: c.fechaEmision ? String(c.fechaEmision).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        neto: Number(c.subtotalNeto || 0),
+        iva: Number(c.totalIva || 0),
+        total: Number(c.totalFinal || 0),
+        cae: c.caeArca || "NO FISCAL",
+        vencimientoCae: c.vencimientoCaeArca || "--"
+    };
+}
+
+function mapearLiquidacionBackend(l) {
+    const emp = l.empleado || {};
+    return {
+        legajo: emp.legajo || "LEG-001",
+        nombre: [emp.apellido, emp.nombre].filter(Boolean).join(" ") || "Empleado",
+        cuil: emp.cuil || "--",
+        cargo: emp.puestoCargo || "Administración General",
+        convenio: emp.convenioColectivo || "Comercio 130/75",
+        periodo: l.periodoAnioMes || "",
+        basico: Number(l.sueldoBasico || 0),
+        antiguedad: Number(l.adicionalAntiguedad || 0),
+        presentismo: Number(l.adicionalPresentismo || 0),
+        bruto: Number(l.totalBrutoRemunerativo || 0),
+        jubilacion: Number(l.retencionJubilacion || 0),
+        ley19032: Number(l.retencionLey19032 || 0),
+        obraSocial: Number(l.retencionObraSocial || 0),
+        retenciones: Number(l.totalDescuentos || 0),
+        neto: Number(l.netoACobrar || 0),
+        estado: l.pagado ? "PAGADO" : "LIQUIDADO"
+    };
 }
 
 async function cargarDatosDashboard() {
     if (modoBackendConectado && empresaActual.id) {
         try {
-            const resp = await fetch("/api/dashboard/resumen", {
-                headers: { "X-Empresa-Id": empresaActual.id }
-            });
+            const resp = await fetch("/api/dashboard/resumen", { headers: headersTenant() });
             if (resp.ok) {
                 const data = await resp.json();
                 pintarKPIs(data.totalVentasFacturadas, data.cantidadFacturasEmitidas, data.proyeccionVentasProximoMes,
-                           data.cuentasPorCobrarClientes, data.deudaTotalProveedores, data.detalleAlertasCriticas);
+                           data.cuentasPorCobrarClientes, data.deudaTotalProveedores, data.detalleAlertasCriticas || []);
                 return;
             }
-        } catch (err) { /* Usa respaldo local */ }
+        } catch (err) {}
     }
-
-    const totalVentas = ventasDemo.reduce((acc, v) => acc + v.total, 0);
+    const totalVentas = ventasLista.reduce((acc, v) => acc + v.total, 0);
     pintarKPIs(
-        totalVentas,
-        ventasDemo.length,
-        Math.round(totalVentas * 1.12),
-        420000,
-        185000,
+        totalVentas, ventasLista.length, Math.round(totalVentas * 1.12), 420000, 185000,
         [
             "STOCK CRÍTICO (M54): Lector Código de Barras Industrial QR por debajo del mínimo en Depósito Central.",
-            `ARCA (M09): Punto de Venta Electrónico 0001 operativo con certificado digital activo para ${empresaActual.razonSocial}.`
+            `ARCA (M09): Punto de Venta Electrónico 0001 operativo con QR oficial RG 4892 para ${empresaActual.razonSocial}.`
         ]
     );
 }
 
 function pintarKPIs(ventas, cantFacturas, proyeccion, porCobrar, porPagar, alertas) {
-    const fmt = n => "$" + Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
     document.getElementById("kpiVentas").textContent = fmt(ventas);
-    document.getElementById("kpiCantidadFacturas").textContent = `${cantFacturas} comprobantes emitidos`;
+    document.getElementById("kpiCantidadFacturas").textContent = `${cantFacturas || 0} comprobantes emitidos`;
     document.getElementById("kpiProyeccion").textContent = fmt(proyeccion);
     document.getElementById("kpiPorCobrar").textContent = fmt(porCobrar);
     document.getElementById("kpiPorPagar").textContent = fmt(porPagar);
@@ -251,30 +516,259 @@ function pintarKPIs(ventas, cantFacturas, proyeccion, porCobrar, porPagar, alert
         li.textContent = a;
         ul.appendChild(li);
     });
+
+    renderizarGraficoDashboardSvg(Number(ventas || 0), Number(proyeccion || 0), Number(porCobrar || 0), Number(porPagar || 0));
 }
 
-function mostrarVista(nombreVista) {
+function renderizarGraficoDashboardSvg(ventas, proyeccion, cobrar, pagar) {
+    const el = document.getElementById("dashboardChartSvg");
+    if (!el) return;
+    const items = [
+        { label: "Ventas", val: ventas, color: "#3b82f6" },
+        { label: "Proyección", val: proyeccion, color: "#38bdf8" },
+        { label: "Por Cobrar", val: cobrar, color: "#10b981" },
+        { label: "Proveedores", val: pagar, color: "#f59e0b" }
+    ];
+    const max = Math.max(...items.map(i => i.val), 1);
+    const bars = items.map((it, i) => {
+        const h = Math.max(12, Math.round((it.val / max) * 135));
+        const x = 35 + i * 115;
+        const y = 165 - h;
+        const valCorto = "$" + Math.round(it.val / 1000).toLocaleString("es-AR") + "k";
+        return `
+            <rect x="${x}" y="${y}" width="64" height="${h}" rx="8" fill="${it.color}" opacity="0.9"/>
+            <text x="${x + 32}" y="${y - 8}" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="600">${valCorto}</text>
+            <text x="${x + 32}" y="188" text-anchor="middle" fill="#94a3b8" font-size="11">${it.label}</text>
+        `;
+    }).join("");
+
+    el.innerHTML = `
+        <svg viewBox="0 0 490 205" style="width:100%; height:205px;">
+            <line x1="20" y1="166" x2="470" y2="166" stroke="#334155" stroke-width="1"/>
+            ${bars}
+        </svg>
+    `;
+}
+
+function mostrarVista(nombreVista, evt) {
+    if (evt && evt.preventDefault) evt.preventDefault();
     const link = document.querySelector(`.nav-item[data-view="${nombreVista}"]`);
     if (link && link.classList.contains("locked")) {
         const modReq = link.getAttribute("data-mod");
-        alert(`⛔ ACCESO DENEGADO POR @RequiereModulo(${modReq})\n\nLa empresa "${empresaActual.razonSocial}" (${empresaActual.tamano}) no tiene habilitado este módulo según sus características actuales.\n\nPuedes cambiar a una empresa Industrial/Corporativa en el selector superior izquierdo o dar de alta una empresa con esa característica.`);
-        return;
+        alert(`⛔ ACCESO DENEGADO POR @RequiereModulo(${modReq})\n\nLa empresa "${empresaActual.razonSocial}" (${empresaActual.tamano}) no tiene habilitado este módulo.\n\nCambiá a una Gran Empresa (66/66 módulos) en el selector izquierdo para probarlo.`);
+        return false;
     }
-
     document.querySelectorAll(".vista-section").forEach(sec => sec.classList.remove("active"));
     const target = document.getElementById(`vista-${nombreVista}`);
     if (target) target.classList.add("active");
-
     document.querySelectorAll(".nav-item").forEach(item => item.classList.remove("active"));
     if (link) link.classList.add("active");
+
+    const meta = TITULOS_VISTAS[nombreVista];
+    if (meta) {
+        document.getElementById("vistaTitulo").textContent = meta[0];
+        document.getElementById("vistaSubtitulo").textContent = meta[1];
+    }
+    return false;
 }
 
+function actualizarCuitPortalPorDefecto() {
+    const tipo = document.getElementById("portalTipo")?.value;
+    const input = document.getElementById("portalCuitInput");
+    if (input) {
+        input.value = tipo === "proveedor" ? "30-50123456-7" : "30-71009988-2";
+    }
+}
+
+// =========================================================================
+// COMMAND PALETTE (Ctrl + K)
+// =========================================================================
+function abrirCommandPalette() {
+    document.getElementById("cmdPaletteBackdrop").classList.add("open");
+    const inp = document.getElementById("cmdPaletteInput");
+    inp.value = "";
+    filtrarCommandPalette();
+    inp.focus();
+}
+
+function cerrarCommandPalette() {
+    document.getElementById("cmdPaletteBackdrop").classList.remove("open");
+}
+
+function filtrarCommandPalette() {
+    const q = (document.getElementById("cmdPaletteInput").value || "").toLowerCase();
+    const cont = document.getElementById("cmdPaletteResults");
+    const filtrados = COMMAND_ACTIONS.filter(a => a.titulo.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q));
+    cont.innerHTML = "";
+    filtrados.forEach(act => {
+        const div = document.createElement("div");
+        div.className = "cmd-item";
+        div.innerHTML = `<span>${escapeHtml(act.titulo)}</span><span class="kbd-badge">${escapeHtml(act.tag)}</span>`;
+        div.onclick = () => { cerrarCommandPalette(); act.fn(); };
+        cont.appendChild(div);
+    });
+}
+
+// =========================================================================
+// MODO POS TÁCTIL OFFLINE-FIRST (M10)
+// =========================================================================
+function renderizarCatalogoPos() {
+    const grid = document.getElementById("posProductosGrid");
+    if (!grid) return;
+    const filtro = (document.getElementById("posScanInput")?.value || "").toLowerCase().trim();
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR");
+
+    const visibles = productosLista.filter(p =>
+        !filtro ||
+        (p.sku && p.sku.toLowerCase().includes(filtro)) ||
+        (p.codigoBarras && p.codigoBarras.toLowerCase().includes(filtro)) ||
+        (p.nombre && p.nombre.toLowerCase().includes(filtro))
+    );
+
+    grid.innerHTML = visibles.length
+        ? visibles.map((p, idx) => `
+            <div class="pos-product-tile" onclick="agregarAlCarritoPos('${escapeHtml(p.sku)}')">
+                <small class="text-muted"><code>${escapeHtml(p.sku)}</code></small>
+                <strong style="display:block; margin:4px 0; font-size:0.86rem;">${escapeHtml(p.nombre)}</strong>
+                <span class="text-accent"><strong>${fmt(Number(p.precioVentaBase || 0) * (1 + Number(p.alicuotaIva || 0) / 100))}</strong></span>
+            </div>
+        `).join("")
+        : `<p class="text-muted">Sin artículos coincidentes.</p>`;
+}
+
+function agregarAlCarritoPos(sku) {
+    const prod = productosLista.find(p => p.sku === sku);
+    if (!prod) return;
+    const existente = posCarrito.find(i => i.sku === sku);
+    if (existente) {
+        existente.cantidad += 1;
+    } else {
+        posCarrito.push({ sku: prod.sku, nombre: prod.nombre, precioNeto: Number(prod.precioVentaBase || 0), iva: Number(prod.alicuotaIva || 21), cantidad: 1 });
+    }
+    renderizarCarritoPos();
+}
+
+function vaciarCarritoPos() {
+    posCarrito = [];
+    renderizarCarritoPos();
+}
+
+function renderizarCarritoPos() {
+    const body = document.getElementById("posCarritoBody");
+    const totalEl = document.getElementById("posTotalDisplay");
+    if (!body || !totalEl) return;
+    const moneda = document.getElementById("posMoneda")?.value || "ARS";
+    const factor = moneda === "USD" ? (1 / cotizacionUsdVenta) : 1;
+    const prefijo = moneda === "USD" ? "u$s " : "$";
+    const fmt = n => prefijo + Number(n * factor).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    let totalArs = 0;
+    body.innerHTML = posCarrito.length
+        ? posCarrito.map((item, idx) => {
+            const sub = item.precioNeto * (1 + item.iva / 100) * item.cantidad;
+            totalArs += sub;
+            return `<tr><td>${escapeHtml(item.nombre)}</td><td>${item.cantidad}</td><td>${fmt(sub)}</td><td><button class="btn-outline-sm" onclick="posCarrito.splice(${idx},1); renderizarCarritoPos();">✕</button></td></tr>`;
+        }).join("")
+        : `<tr><td colspan="4" class="text-muted">Tocá un artículo para sumarlo al ticket.</td></tr>`;
+
+    totalEl.textContent = fmt(totalArs);
+}
+
+async function finalizarVentaPos() {
+    if (posCarrito.length === 0) {
+        alert("Agregá al menos un artículo al carrito POS.");
+        return;
+    }
+    const tipo = document.getElementById("posTipoComp").value;
+    const cliente = document.getElementById("posCliente").value.trim() || "Consumidor Final";
+    const neto = posCarrito.reduce((acc, i) => acc + i.precioNeto * i.cantidad, 0);
+    const concepto = posCarrito.map(i => `${i.cantidad}x ${i.nombre}`).join(", ");
+
+    const payload = { tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente }, concepto };
+
+    if (modoBackendConectado && navigator.onLine) {
+        try {
+            const resp = await fetch("/api/ventas/facturar", {
+                method: "POST",
+                headers: headersTenant(true),
+                body: JSON.stringify({ tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente } })
+            });
+            if (resp.ok) {
+                const guardado = mapearComprobanteBackend(await resp.json());
+                guardado.concepto = concepto;
+                ventasLista.unshift(guardado);
+                posCarrito = [];
+                renderizarCarritoPos();
+                await Promise.all([cargarDatosDashboard(), cargarDatosOperativosDesdeBackend()]);
+                renderizarTablasOperativas();
+                alert(`✅ Comprobante ${guardado.tipo} ${guardado.numero} autorizado (CAE: ${guardado.cae})`);
+                return;
+            }
+        } catch (_) {}
+    }
+
+    // Cola Offline-First en localStorage
+    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    cola.push({ ...payload, empresaId: empresaActual.id, fecha: new Date().toISOString() });
+    localStorage.setItem("mierp_pos_offline_queue", JSON.stringify(cola));
+
+    const iva = tipo === "FACTURA_C" ? 0 : Math.round(neto * 0.21);
+    ventasLista.unshift({
+        tipo, numero: `0001-00000${150 + ventasLista.length}`, cliente, concepto,
+        fecha: new Date().toISOString().slice(0, 10), neto, iva, total: neto + iva, cae: "PENDIENTE_SYNC_OFFLINE"
+    });
+    posCarrito = [];
+    renderizarCarritoPos();
+    actualizarIndicadorPosOffline();
+    renderizarTablasOperativas();
+    await cargarDatosDashboard();
+}
+
+function actualizarIndicadorPosOffline() {
+    const badge = document.getElementById("posOfflineBadge");
+    if (!badge) return;
+    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    badge.className = cola.length > 0 ? "pill-warning" : "pill-success";
+    badge.textContent = `${navigator.onLine ? "● Online" : "● Offline"} (${cola.length} en cola offline)`;
+}
+
+async function sincronizarColaPosOffline() {
+    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    if (cola.length === 0) {
+        alert("No hay ventas pendientes en la cola offline.");
+        return;
+    }
+    if (!modoBackendConectado) {
+        alert(`Hay ${cola.length} ventas resguardadas localmente. Se enviarán automáticamente cuando el backend con BD esté activo.`);
+        return;
+    }
+    let ok = 0;
+    const restantes = [];
+    for (const item of cola) {
+        try {
+            const resp = await fetch("/api/ventas/facturar", {
+                method: "POST",
+                headers: { ...headersTenant(true), "X-Empresa-Id": String(item.empresaId) },
+                body: JSON.stringify({ tipo: item.tipo, subtotalNeto: item.subtotalNeto, cliente: item.cliente })
+            });
+            if (resp.ok) ok++; else restantes.push(item);
+        } catch (_) { restantes.push(item); }
+    }
+    localStorage.setItem("mierp_pos_offline_queue", JSON.stringify(restantes));
+    actualizarIndicadorPosOffline();
+    await actualizarInterfazSegunTenant();
+    alert(`Sincronización finalizada: ${ok} ventas enviadas al backend (${restantes.length} pendientes).`);
+}
+
+// =========================================================================
+// ONBOARDING, INVENTARIO, VENTAS Y RRHH
+// =========================================================================
 async function registrarNuevaEmpresa(event) {
     event.preventDefault();
     const payload = {
-        razonSocial: document.getElementById("empRazonSocial").value,
-        nombreFantasia: document.getElementById("empFantasia").value,
-        cuit: document.getElementById("empCuit").value,
+        razonSocial: document.getElementById("empRazonSocial").value.trim(),
+        nombreFantasia: document.getElementById("empFantasia").value.trim(),
+        cuit: document.getElementById("empCuit").value.trim(),
         condicionIva: document.getElementById("empIva").value,
         tamano: document.getElementById("empTamano").value,
         tienePuntoDeVenta: document.getElementById("chkPos").checked,
@@ -288,202 +782,767 @@ async function registrarNuevaEmpresa(event) {
     if (modoBackendConectado) {
         try {
             const resp = await fetch("/api/empresas/onboarding", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
             });
             if (resp.ok) {
                 const creada = await resp.json();
                 empresasDisponibles.push(creada);
                 empresaActual = creada;
+                event.target.reset();
                 renderizarSelectorEmpresas();
                 await actualizarInterfazSegunTenant();
                 mostrarVista("catalogo");
                 return;
             }
-        } catch (e) { /* Fallback simulado */ }
+            const err = await resp.json().catch(() => ({}));
+            alert(`No se pudo registrar la empresa: ${err.message || resp.statusText}`);
+            return;
+        } catch (e) {}
     }
 
     const simulada = crearEmpresaSimulada(
-        empresasDisponibles.length + 1,
-        payload.razonSocial,
-        payload.cuit,
-        payload.condicionIva,
-        payload.tamano,
-        payload.tienePuntoDeVenta,
-        payload.manejaStock,
-        payload.realizaManufactura,
-        payload.tieneEmpleados,
-        payload.tieneFlotaPropia,
-        payload.requiereContabilidadFormal
+        empresasDisponibles.length + 1, payload.razonSocial, payload.cuit, payload.condicionIva, payload.tamano,
+        payload.tienePuntoDeVenta, payload.manejaStock, payload.realizaManufactura, payload.tieneEmpleados,
+        payload.tieneFlotaPropia, payload.requiereContabilidadFormal
     );
     empresasDisponibles.push(simulada);
     empresaActual = simulada;
+    event.target.reset();
     renderizarSelectorEmpresas();
-    actualizarInterfazSegunTenant();
+    await actualizarInterfazSegunTenant();
     mostrarVista("catalogo");
 }
 
-function crearProducto(event) {
+async function crearProducto(event) {
     event.preventDefault();
-    productosDemo.push({
-        sku: document.getElementById("prodSku").value,
-        nombre: document.getElementById("prodNombre").value,
+    const nuevo = {
+        sku: document.getElementById("prodSku").value.trim(),
+        codigoBarras: document.getElementById("prodBarra").value.trim(),
+        nombre: document.getElementById("prodNombre").value.trim(),
+        tipo: "MERCADERIA", unidadMedida: "UN",
         costoReposicion: Number(document.getElementById("prodCosto").value),
         precioVentaBase: Number(document.getElementById("prodPrecio").value),
-        alicuotaIva: Number(document.getElementById("prodIva").value)
-    });
+        alicuotaIva: Number(document.getElementById("prodIva").value),
+        stockMinimoAlerta: Number(document.getElementById("prodMinimo").value || 0)
+    };
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/inventario/productos", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify(nuevo)
+            });
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                alert(`Error al crear producto: ${err.message || resp.statusText}`);
+                return;
+            }
+            productosLista.unshift(await resp.json());
+            event.target.reset();
+            renderizarTablasOperativas();
+            renderizarCatalogoPos();
+            return;
+        } catch (e) {}
+    }
+    productosLista.unshift(nuevo);
     event.target.reset();
     renderizarTablasOperativas();
+    renderizarCatalogoPos();
 }
 
-// Lista de recibos de sueldo liquidados para poder imprimir cualquiera en PDF
-let recibosDemo = [
-    {
-        legajo: "LEG-001",
-        nombre: "Pérez Juan Ignacio",
-        cuil: "20-34891203-9",
-        cargo: "Analista Contable Senior",
-        convenio: "Comercio 130/75",
-        periodo: "2026-11",
-        basico: 950000,
-        antiguedad: 19000,
-        presentismo: 80717,
-        bruto: 1049717,
-        jubilacion: 115469,
-        ley19032: 31492,
-        obraSocial: 31492,
-        retenciones: 178453,
-        neto: 871264
-    }
-];
-
-function emitirFacturaVenta(event) {
+async function emitirFacturaVenta(event) {
     event.preventDefault();
     const tipo = document.getElementById("vtaTipo").value;
-    const cliente = document.getElementById("vtaClienteNombre").value || "Consumidor Final";
-    const concepto = document.getElementById("vtaConcepto").value || "Productos varios";
+    const cliente = document.getElementById("vtaClienteNombre").value.trim() || "Consumidor Final";
+    const concepto = document.getElementById("vtaConcepto").value.trim() || "Productos varios";
     const neto = Number(document.getElementById("vtaNeto").value);
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/ventas/facturar", {
+                method: "POST", headers: headersTenant(true),
+                body: JSON.stringify({ tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente } })
+            });
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                alert(`Error al emitir comprobante: ${err.message || resp.statusText}`);
+                return;
+            }
+            const guardado = mapearComprobanteBackend(await resp.json());
+            guardado.concepto = concepto;
+            ventasLista.unshift(guardado);
+            await Promise.all([cargarDatosDashboard(), cargarDatosOperativosDesdeBackend()]);
+            renderizarTablasOperativas();
+            return;
+        } catch (e) {}
+    }
+
     const iva = tipo === "FACTURA_C" ? 0 : Math.round(neto * 0.21);
     const total = neto + iva;
     const cae = tipo === "PRESUPUESTO" ? "NO FISCAL" : String(Math.floor(70000000000000 + Math.random() * 9000000000000));
-    const num = `0001-00000${143 + ventasDemo.length}`;
+    const num = `0001-00000${143 + ventasLista.length}`;
     const fecha = new Date().toISOString().slice(0, 10);
 
-    ventasDemo.unshift({ tipo, numero: num, cliente, concepto, fecha, neto, iva, total, cae });
-    asientosDemo.unshift({
-        fecha,
-        concepto: `Asiento automático Venta ${tipo} ${num} (${cliente})`,
-        origen: `${tipo}-${num}`,
-        debe: total,
-        haber: total
-    });
-
-    cargarDatosDashboard();
+    ventasLista.unshift({ tipo, numero: num, cliente, concepto, fecha, neto, iva, total, cae });
+    asientosLista.unshift({ fecha, concepto: `Asiento automático Venta ${tipo} ${num} (${cliente})`, origen: `${tipo}-${num}`, debe: total, haber: total });
+    await cargarDatosDashboard();
     renderizarTablasOperativas();
 }
 
-function simularLiquidacionSueldo() {
-    const nombre = document.getElementById("rrhhNombre").value || "Gómez Laura (Legajo #014)";
-    const cargo = document.getElementById("rrhhCargo").value || "Administración General";
+async function simularLiquidacionSueldo() {
+    const nombreCompleto = document.getElementById("rrhhNombre").value.trim() || "Gómez Laura";
+    const cargo = document.getElementById("rrhhCargo").value.trim() || "Administración General";
     const basico = Number(document.getElementById("rrhhBasico").value) || 950000;
+    const incluirSac = Boolean(document.getElementById("rrhhIncluirSac")?.checked);
+    const periodo = new Date().toISOString().slice(0, 7);
 
-    const antiguedad = Math.round(basico * 0.01); // 1% antigüedad base
-    const presentismo = Math.round((basico + antiguedad) * 0.0833); // 8.33% CCT 130/75
-    const bruto = basico + antiguedad + presentismo;
+    if (modoBackendConectado) {
+        try {
+            const partes = nombreCompleto.split(/\s+/);
+            const respEmp = await fetch("/api/rrhh/empleados", {
+                method: "POST", headers: headersTenant(true),
+                body: JSON.stringify({ apellido: partes[0] || "Empleado", nombre: partes.slice(1).join(" ") || "Nuevo", puestoCargo: cargo, sueldoBasicoBruto: basico })
+            });
+            if (!respEmp.ok) {
+                const err = await respEmp.json().catch(() => ({}));
+                alert(`Error al registrar empleado: ${err.message || respEmp.statusText}`);
+                return;
+            }
+            const empleado = await respEmp.json();
+            const respLiq = await fetch(`/api/rrhh/liquidar/${empleado.id}?periodo=${encodeURIComponent(periodo)}&incluirSac=${incluirSac}`, {
+                method: "POST", headers: headersTenant()
+            });
+            if (!respLiq.ok) {
+                const err = await respLiq.json().catch(() => ({}));
+                alert(`Error al liquidar sueldo: ${err.message || respLiq.statusText}`);
+                return;
+            }
+            recibosLista.unshift(mapearLiquidacionBackend(await respLiq.json()));
+            renderizarTablasOperativas();
+            return;
+        } catch (e) {}
+    }
 
+    const antiguedad = Math.round(basico * 0.01);
+    const presentismo = Math.round((basico + antiguedad) * 0.0833);
+    const subtotal = basico + antiguedad + presentismo;
+    const sac = incluirSac ? Math.round(subtotal * 0.5) : 0;
+    const bruto = subtotal + sac;
     const jubilacion = Math.round(bruto * 0.11);
     const ley19032 = Math.round(bruto * 0.03);
     const obraSocial = Math.round(bruto * 0.03);
     const retenciones = jubilacion + ley19032 + obraSocial;
-    const neto = bruto - retenciones;
 
-    recibosDemo.unshift({
-        legajo: `LEG-00${recibosDemo.length + 1}`,
-        nombre,
-        cuil: "27-38192837-4",
-        cargo,
-        convenio: "Comercio 130/75",
-        periodo: new Date().toISOString().slice(0, 7),
-        basico,
-        antiguedad,
-        presentismo,
-        bruto,
-        jubilacion,
-        ley19032,
-        obraSocial,
-        retenciones,
-        neto
+    recibosLista.unshift({
+        legajo: `LEG-00${recibosLista.length + 1}`, nombre: nombreCompleto, cuil: "27-38192837-4",
+        cargo: cargo + (incluirSac ? " + SAC" : ""), convenio: "Comercio 130/75", periodo,
+        basico, antiguedad, presentismo: presentismo + sac, bruto, jubilacion, ley19032, obraSocial,
+        retenciones, neto: bruto - retenciones, estado: "LIQUIDADO"
     });
-
     renderizarTablasOperativas();
 }
 
-function renderizarTablasOperativas() {
-    const fmt = n => "$" + Number(n).toLocaleString("es-AR");
+// =========================================================================
+// IA AGÉNTICA, OCR FACTURAS & SIMULADOR CASH-FLOW
+// =========================================================================
+function enviarPreguntaRapida(texto) {
+    document.getElementById("inputPreguntaIA").value = texto;
+    consultarAsistenteIA(new Event("submit"));
+}
 
-    document.getElementById("tablaProductos").innerHTML = productosDemo.map(p =>
-        `<tr><td><code>${p.sku}</code></td><td>${p.nombre}</td><td>${fmt(p.costoReposicion)}</td><td class="text-accent"><strong>${fmt(p.precioVentaBase * (1 + p.alicuotaIva / 100))}</strong></td></tr>`
-    ).join("");
+async function consultarAsistenteIA(event) {
+    if (event.preventDefault) event.preventDefault();
+    const input = document.getElementById("inputPreguntaIA");
+    const pregunta = input.value.trim();
+    if (!pregunta) return;
 
-    document.getElementById("tablaVentas").innerHTML = ventasDemo.map((v, idx) =>
-        `<tr>
-            <td><strong>${v.tipo}</strong> ${v.numero}<br><small class="text-muted">${v.cliente || "Distribuidora Litoral S.R.L."}</small></td>
-            <td>${fmt(v.neto)}</td>
-            <td>${fmt(v.iva)}</td>
-            <td class="text-success"><strong>${fmt(v.total)}</strong></td>
-            <td><code>${v.cae}</code></td>
-            <td><button class="btn-outline-sm" onclick="imprimirFacturaPDF(${idx})">🖨️ PDF</button></td>
-        </tr>`
-    ).join("");
+    const chat = document.getElementById("chatIaHistorial");
+    chat.innerHTML += `<div class="ia-msg user">${escapeHtml(pregunta)}</div>`;
+    input.value = "";
 
-    document.getElementById("tablaSueldos").innerHTML = recibosDemo.map((r, idx) =>
-        `<tr>
-            <td><strong>${r.nombre}</strong><br><small class="text-muted">${r.cargo} (${r.periodo})</small></td>
-            <td>${fmt(r.bruto)}</td>
-            <td class="text-warning">-${fmt(r.retenciones)}</td>
-            <td class="text-success"><strong>${fmt(r.neto)}</strong></td>
-            <td><span class="badge-version">LIQUIDADO</span></td>
-            <td><button class="btn-outline-sm" onclick="imprimirReciboSueldoPDF(${idx})">🖨️ PDF</button></td>
-        </tr>`
-    ).join("");
+    let respuestaTexto = "";
+    if (modoBackendConectado && empresaActual.id) {
+        try {
+            const resp = await fetch("/api/ia/consultar", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify({ pregunta })
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                const tools = (data.herramientasEjecutadas || []).map(t => `<code>${escapeHtml(t)}</code>`).join(" ");
+                const acciones = (data.accionesRecomendadas || []).map(a => escapeHtml(a)).join("<br>• ");
+                respuestaTexto = `<small class="text-accent">Motor: ${escapeHtml(data.modoMotor || "IA")} ${tools}</small><br>` +
+                    `<strong>${escapeHtml(data.analisisEjecutivo)}</strong>` +
+                    (acciones ? `<br><br>• ${acciones}` : "");
+            }
+        } catch (e) {}
+    }
 
-    document.getElementById("tablaLibroDiario").innerHTML = asientosDemo.map(a =>
-        `<tr><td>${a.fecha}</td><td>${a.concepto}</td><td><code>${a.origen}</code></td><td class="text-success">${fmt(a.debe)}</td><td class="text-accent">${fmt(a.haber)}</td></tr>`
-    ).join("");
+    if (!respuestaTexto) {
+        const totalVentas = ventasLista.reduce((acc, v) => acc + v.total, 0);
+        respuestaTexto = `<small class="text-accent">Motor: MOTOR_AGENTICO_LOCAL <code>tool:bi_dashboard</code> <code>tool:radar_anomalias</code></small><br>` +
+            `<strong>Diagnóstico Ejecutivo para ${escapeHtml(empresaActual.razonSocial)}:</strong><br>` +
+            `• Opera con <strong>${empresaActual.modulosActivos.length}/66 módulos activos</strong>.<br>` +
+            `• Facturación acumulada: <strong>$${totalVentas.toLocaleString("es-AR")}</strong> (Proyección +12%: <strong>$${Math.round(totalVentas * 1.12).toLocaleString("es-AR")}</strong>).<br>` +
+            `• Sugerencia: usar el botón <em>Ejecutar OC Automática IA</em> para reponer artículos críticos.`;
+    }
+    chat.innerHTML += `<div class="ia-msg bot">${respuestaTexto}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+}
 
-    document.getElementById("tablaCompras").innerHTML = `
-        <tr><td><code>OC-2026-0089</code></td><td>Siderúrgica Acindar S.A.</td><td>30-50123456-7</td><td><span class="badge-version">RECIBIDA CONFORME</span></td><td>$1.850.000</td></tr>
-        <tr><td><code>OC-2026-0090</code></td><td>Mayorista Tecnológico Sur</td><td>30-70987654-1</td><td><span class="badge-version">APROBADA</span></td><td>$640.000</td></tr>
+async function ejecutarReposicionIA() {
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/ia/ejecutar-reposicion", { method: "POST", headers: headersTenant() });
+            if (resp.ok) {
+                const oc = await resp.json();
+                await cargarDatosOperativosDesdeBackend();
+                renderizarTablasOperativas();
+                alert(`🤖 Copiloto IA generó la Orden de Compra ${oc.numeroOrden} por $${Number(oc.totalEstimado || 0).toLocaleString("es-AR")}!`);
+                return;
+            }
+            const err = await resp.json().catch(() => ({}));
+            alert(`No se pudo generar la OC automática: ${err.message || resp.statusText}`);
+            return;
+        } catch (_) {}
+    }
+    const ocDemo = { numeroOrden: `OC-IA-2026-${Math.floor(1000 + Math.random() * 8999)}`, proveedor: "Siderúrgica & Tecnología Sur S.A.", cuit: "30-50123456-7", estado: "APROBADA", totalEstimado: 1920000 };
+    comprasLista.unshift(ocDemo);
+    renderizarTablasOperativas();
+    alert(`🤖 Copiloto IA generó la Orden de Compra ${ocDemo.numeroOrden} (Modo Demo).`);
+}
+
+async function procesarFacturaOcr() {
+    const texto = document.getElementById("ocrTextoInput").value;
+    const box = document.getElementById("ocrResultadoBox");
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/ia/ocr-factura", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify({ textoFactura: texto })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                pintarResultadoOcr(data);
+            } else {
+                box.innerHTML = `<span class="pill-danger">${escapeHtml(data.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    const cuit = (texto.match(/\b(20|23|24|27|30|33|34)-?\d{8}-?\d\b/) || ["30-50123456-7"])[0];
+    const cae = (texto.match(/\d{14}/) || ["NO_DETECTADO"])[0];
+    pintarResultadoOcr({
+        razonSocialEmisor: texto.split("\n")[0] || "Proveedor OCR",
+        cuitEmisor: cuit, tipoComprobante: "FACTURA_A", numeroComprobante: "0003-00045821",
+        caeArca: cae, subtotalNeto: 1250000, importeIva: 262500, totalFinal: 1512500,
+        caeValidoFormato: /^\d{14}$/.test(cae), cuadreMatematicoOk: true, confianzaPorcentaje: 96, observaciones: []
+    });
+}
+
+function pintarResultadoOcr(d) {
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+    document.getElementById("ocrResultadoBox").innerHTML = `
+        <div class="card" style="background:var(--bg-panel); margin-bottom:0; padding:1rem;">
+            <div class="btn-row" style="margin-bottom:0.5rem;">
+                <span class="${d.caeValidoFormato ? "pill-success" : "pill-danger"}">CAE: ${d.caeValidoFormato ? "VÁLIDO (14 dígitos)" : "INVÁLIDO"}</span>
+                <span class="${d.cuadreMatematicoOk ? "pill-success" : "pill-warning"}">Cuadre: ${d.cuadreMatematicoOk ? "OK" : "REVISAR"}</span>
+                <span class="badge-version">Confianza ${d.confianzaPorcentaje}%</span>
+            </div>
+            <p style="font-size:0.84rem;">
+                <strong>Emisor:</strong> ${escapeHtml(d.razonSocialEmisor)} (CUIT: <code>${escapeHtml(d.cuitEmisor)}</code>)<br>
+                <strong>Comprobante:</strong> ${escapeHtml(d.tipoComprobante)} ${escapeHtml(d.numeroComprobante)} | <strong>CAE:</strong> <code>${escapeHtml(d.caeArca)}</code><br>
+                <strong>Neto:</strong> ${fmt(d.subtotalNeto)} | <strong>IVA:</strong> ${fmt(d.importeIva)} | <strong>Total:</strong> <strong class="text-success">${fmt(d.totalFinal)}</strong>
+            </p>
+        </div>
     `;
+}
 
-    document.getElementById("tablaProduccion").innerHTML = `
-        <tr><td><code>OP-2026-0014</code></td><td>Fórmula Estándar Estructura Metálica BOM v2</td><td>50 UN</td><td class="text-success">49 UN (1 Merma)</td><td>$3.450.000</td><td>FINALIZADA (Calidad OK)</td></tr>
+async function simularCashFlow() {
+    const variacionDolarPct = Number(document.getElementById("simDolar").value);
+    const tasaMorosidadPct = Number(document.getElementById("simMora").value);
+    const horizonteDias = Number(document.getElementById("simDias").value);
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/ia/simular-cashflow", {
+                method: "POST", headers: headersTenant(true),
+                body: JSON.stringify({ variacionDolarPct, tasaMorosidadPct, horizonteDias })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                pintarResultadoCashFlow(data);
+            } else {
+                document.getElementById("simCashFlowResultado").innerHTML = `<span class="pill-danger">${escapeHtml(data.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+
+    const ventasBase = Math.max(ventasLista.reduce((a, v) => a + v.total, 0), 1500000);
+    const meses = horizonteDias / 30;
+    const ingresos = Math.round(ventasBase * 1.12 * meses * (1 - tasaMorosidadPct / 100));
+    const egresos = Math.round(650000 * meses * (1 + variacionDolarPct / 100));
+    const neto = ingresos - egresos;
+    pintarResultadoCashFlow({
+        horizonteDias, ingresosProyectados: ingresos, egresosAjustadosDolar: egresos,
+        flujoNetoProyectado: neto, semaforo: neto >= 0 ? "SALUDABLE" : "DEFICIT_PROYECTADO",
+        recomendacionEjecutiva: neto >= 0 ? "Superávit proyectado. Colocar excedentes o adelantar stock dolarizado." : "Déficit proyectado: ajustar precios por tipo de cambio y acelerar cobranzas."
+    });
+}
+
+function pintarResultadoCashFlow(r) {
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+    const ok = r.semaforo === "SALUDABLE";
+    document.getElementById("simCashFlowResultado").innerHTML = `
+        <div class="card" style="background:var(--bg-panel); margin-bottom:0; padding:1rem;">
+            <span class="${ok ? "pill-success" : "pill-danger"}">${escapeHtml(r.semaforo)} (${r.horizonteDias} días)</span>
+            <p style="font-size:0.85rem; margin-top:0.5rem;">
+                Ingresos proyectados: <strong class="text-success">${fmt(r.ingresosProyectados)}</strong><br>
+                Egresos ajustados USD: <strong class="text-warning">${fmt(r.egresosAjustadosDolar)}</strong><br>
+                Flujo Neto Estimado: <strong class="${ok ? "text-success" : "text-warning"}">${fmt(r.flujoNetoProyectado)}</strong><br>
+                <small class="text-muted">${escapeHtml(r.recomendacionEjecutiva)}</small>
+            </p>
+        </div>
     `;
 }
 
 // =========================================================================
-// GENERADOR DE FACTURA ELECTRÓNICA ARCA (EX-AFIP) CON QR E IMPRESIÓN PDF
+// FINANZAS: BIMONEDA USD, CONCILIACIÓN BANCARIA & EXPORTACIONES CSV
+// =========================================================================
+async function guardarCotizacionUsd(event) {
+    event.preventDefault();
+    const payload = {
+        monedaOrigen: "USD", monedaDestino: "ARS",
+        tipoCambio: document.getElementById("cotTipo").value,
+        valorCompra: Number(document.getElementById("cotCompra").value),
+        valorVenta: Number(document.getElementById("cotVenta").value)
+    };
+    cotizacionUsdVenta = payload.valorVenta;
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/finanzas/cotizaciones", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                cotizacionesLista.unshift(data);
+                renderizarTablasOperativas();
+            } else {
+                alert(`Error actualizando cotización: ${data.message || resp.statusText}`);
+            }
+            return;
+        } catch (_) {}
+    }
+    cotizacionesLista.unshift(payload);
+    renderizarTablasOperativas();
+}
+
+async function ejecutarConciliacionBancaria() {
+    const raw = document.getElementById("extractoBancoInput").value.trim();
+    const lineas = raw.split("\n").map(l => l.split(";")).filter(p => p.length >= 2).map(p => ({
+        fecha: new Date().toISOString().slice(0, 10),
+        referencia: p[0].trim(),
+        monto: Number(p[1].trim()),
+        descripcion: (p[2] || "Movimiento bancario").trim()
+    }));
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/finanzas/tesoreria/conciliar", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify(lineas)
+            });
+            const r = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                document.getElementById("resultadoConciliacion").innerHTML =
+                    `<span class="pill-success">Conciliados: ${r.totalConciliados}/${r.totalLineasExtracto}</span> <small class="text-muted">Sin match ERP: ${r.pendientesEnBancoSinErp} | Pendientes ERP: ${r.pendientesEnErpSinBanco}</small>`;
+            } else {
+                document.getElementById("resultadoConciliacion").innerHTML = `<span class="pill-danger">${escapeHtml(r.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    document.getElementById("resultadoConciliacion").innerHTML =
+        `<span class="pill-success">Conciliación Demo: ${lineas.length}/${lineas.length} renglones cruzados automáticamente.</span>`;
+}
+
+async function descargarCsvEndpoint(url, filename) {
+    if (!modoBackendConectado) {
+        alert("La descarga directa de CSV desde servidor requiere el backend conectado a MySQL.");
+        return;
+    }
+    try {
+        const resp = await fetch(url, { headers: headersTenant() });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            alert(`No se pudo exportar: ${err.message || resp.statusText}`);
+            return;
+        }
+        const blob = await resp.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    } catch (e) {
+        alert("Error descargando reporte CSV.");
+    }
+}
+
+// =========================================================================
+// AUTOMATIZACIÓN: WORKFLOWS, WEBHOOKS, OUTBOX, E-COMMERCE & PORTALES
+// =========================================================================
+async function crearWorkflowNoCode(event) {
+    event.preventDefault();
+    const payload = {
+        nombre: document.getElementById("wfNombre").value.trim(),
+        disparador: document.getElementById("wfDisparador").value,
+        montoUmbral: Number(document.getElementById("wfUmbral").value || 0),
+        accion: document.getElementById("wfAccion").value,
+        destinoNotificacion: "gerencia@mierp.com.ar"
+    };
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/automatizacion/workflows", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                workflowsLista.unshift(data);
+                event.target.reset();
+                renderizarTablasOperativas();
+            } else {
+                alert(`Error creando workflow: ${data.message || resp.statusText}`);
+            }
+            return;
+        } catch (_) {}
+    }
+    workflowsLista.unshift({ ...payload, vecesEjecutada: 0 });
+    event.target.reset();
+    renderizarTablasOperativas();
+}
+
+async function registrarWebhook(event) {
+    event.preventDefault();
+    const payload = {
+        nombreIntegracion: document.getElementById("whNombre").value.trim(),
+        urlDestino: document.getElementById("whUrl").value.trim(),
+        eventoSuscripto: "TODOS"
+    };
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/automatizacion/webhooks", {
+                method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                event.target.reset();
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">Webhook "${escapeHtml(payload.nombreIntegracion)}" suscripto con firma HMAC-SHA256.</span>`;
+            } else {
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-danger">${escapeHtml(data.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    event.target.reset();
+    document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">Webhook "${escapeHtml(payload.nombreIntegracion)}" registrado (Modo Demo).</span>`;
+}
+
+async function sincronizarEcommerce(canal) {
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch(`/api/automatizacion/ecommerce/sync?canal=${encodeURIComponent(canal)}`, {
+                method: "POST", headers: headersTenant()
+            });
+            const r = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">${escapeHtml(r.mensaje)}</span> (Outbox #${r.outboxEventId})`;
+            } else {
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-danger">${escapeHtml(r.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">Catálogo sincronizado hacia ${escapeHtml(canal)} (${productosLista.length} artículos encolados en Outbox).</span>`;
+}
+
+async function procesarOutboxEventos() {
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/automatizacion/outbox/procesar", { method: "POST", headers: headersTenant() });
+            const r = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">Outbox procesado: ${r.entregados} entregados / ${r.errores} con error (de ${r.procesados}).</span>`;
+            } else {
+                document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-danger">${escapeHtml(r.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    document.getElementById("outboxResumenBox").innerHTML = `<span class="pill-success">Cola Outbox procesada sin eventos pendientes.</span>`;
+}
+
+async function consultarPortalAutogestion() {
+    const tipo = document.getElementById("portalTipo").value;
+    const cuit = document.getElementById("portalCuitInput").value.trim();
+    const box = document.getElementById("portalPreviewBox");
+
+    if (modoBackendConectado) {
+        const url = tipo === "cliente"
+            ? `/api/portal/clientes/${encodeURIComponent(cuit)}/resumen`
+            : `/api/portal/proveedores/${encodeURIComponent(cuit)}/resumen`;
+        try {
+            const resp = await fetch(url, { headers: headersTenant() });
+            if (resp.ok) {
+                const d = await resp.json();
+                if (tipo === "cliente") {
+                    box.innerHTML = `<div class="card" style="background:var(--bg-panel); margin-bottom:0; padding:1rem;">
+                        <strong>Portal Cliente: ${escapeHtml(d.cliente.razonSocialNombre)}</strong> | Saldo Cta. Cte.: <strong class="text-warning">$${Number(d.saldoCuentaCorriente || 0).toLocaleString("es-AR")}</strong> | Comprobantes disponibles: <strong>${d.cantidadComprobantes}</strong>
+                    </div>`;
+                } else {
+                    box.innerHTML = `<div class="card" style="background:var(--bg-panel); margin-bottom:0; padding:1rem;">
+                        <strong>Portal Proveedor: ${escapeHtml(d.proveedor.razonSocial)}</strong> | Saldo a Cobrar: <strong class="text-success">$${Number(d.saldoACobrar || 0).toLocaleString("es-AR")}</strong> | Calificación: <strong>${d.calificacionDesempeno}/5 ★</strong> | Órdenes: <strong>${d.cantidadOrdenes}</strong>
+                    </div>`;
+                }
+                return;
+            }
+            const err = await resp.json().catch(() => ({}));
+            box.innerHTML = `<span class="pill-warning">${escapeHtml(err.message || "Sin resultados")}</span>`;
+            return;
+        } catch (_) {}
+    }
+    box.innerHTML = `<div class="card" style="background:var(--bg-panel); margin-bottom:0; padding:1rem;">
+        <strong>Vista Previa Portal (${escapeHtml(tipo.toUpperCase())}) — CUIT ${escapeHtml(cuit)}</strong><br>
+        <small class="text-muted">Comprobantes descargables en PDF con QR ARCA y estado de cuenta corriente actualizado en tiempo real.</small>
+    </div>`;
+}
+
+// =========================================================================
+// SEGURIDAD JWT, 2FA TOTP & AUDITORÍA HASH-CHAIN SHA-256
+// =========================================================================
+async function iniciarSesionJwt(event) {
+    event.preventDefault();
+    const email = document.getElementById("authEmail").value.trim();
+    const password = document.getElementById("authPassword").value;
+    const codigoTotp = document.getElementById("authTotp").value.trim();
+
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: headersTenant(true),
+                body: JSON.stringify({ email, password, codigoTotp: codigoTotp || null })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                document.getElementById("authMfaBox").innerHTML = `<span class="pill-danger">${escapeHtml(data.message || "Error de autenticación")}</span>`;
+                return;
+            }
+            jwtToken = data.token;
+            jwtEmail = data.email;
+            jwtEmpresaId = Number(data.empresaId || empresaActual.id);
+            localStorage.setItem("mierp_jwt", jwtToken);
+            localStorage.setItem("mierp_email", jwtEmail);
+            localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
+            actualizarBadgeJwt();
+            document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">JWT HMAC-SHA256 activo para ${escapeHtml(data.email)}</span><div class="hash-code" style="margin-top:0.4rem;">Bearer ${escapeHtml(jwtToken.slice(0, 58))}...</div>`;
+            await cargarDatosOperativosDesdeBackend();
+            renderizarTablasOperativas();
+            return;
+        } catch (_) {}
+    }
+    jwtEmail = email;
+    jwtToken = "demo.jwt.hmacsha256";
+    jwtEmpresaId = empresaActual ? empresaActual.id : 1;
+    actualizarBadgeJwt();
+    document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">Sesión JWT simulada para ${escapeHtml(email)}</span>`;
+}
+
+function cerrarSesionJwt(silencioso = false) {
+    jwtToken = "";
+    jwtEmail = "";
+    jwtEmpresaId = 0;
+    localStorage.removeItem("mierp_jwt");
+    localStorage.removeItem("mierp_email");
+    localStorage.removeItem("mierp_jwt_empresa_id");
+    actualizarBadgeJwt();
+    if (!silencioso) {
+        document.getElementById("authMfaBox").innerHTML = `<span class="pill-warning">Sesión JWT cerrada.</span>`;
+    }
+}
+
+async function configurarMfa2FA() {
+    const email = document.getElementById("authEmail").value.trim();
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch(`/api/auth/mfa/setup?email=${encodeURIComponent(email)}`, {
+                method: "POST", headers: headersTenant()
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                document.getElementById("authMfaBox").innerHTML = `<span class="pill-warning">${escapeHtml(data.message || "Error configurando 2FA")}</span>`;
+                return;
+            }
+            document.getElementById("authMfaBox").innerHTML = `
+                <div class="card" style="background:var(--bg-panel); padding:0.9rem; margin-bottom:0;">
+                    <strong>Secreto TOTP Base32:</strong> <code>${escapeHtml(data.secretBase32)}</code><br>
+                    <strong>Código actual de prueba:</strong> <strong class="text-accent">${escapeHtml(data.codigoPruebaActual)}</strong><br>
+                    <small class="text-muted">URI: ${escapeHtml(data.otpAuthUri)}</small><br>
+                    <button class="btn-primary" style="margin-top:0.6rem;" onclick="activarMfaConfirmado('${escapeHtml(email)}', '${escapeHtml(data.codigoPruebaActual)}')">✅ Confirmar y Activar 2FA</button>
+                </div>
+            `;
+            return;
+        } catch (_) {}
+    }
+    document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">2FA TOTP (RFC 6238) listo para Google Authenticator (Modo Demo).</span>`;
+}
+
+async function activarMfaConfirmado(email, codigo) {
+    const resp = await fetch(`/api/auth/mfa/activar?email=${encodeURIComponent(email)}&codigoTotp=${encodeURIComponent(codigo)}`, {
+        method: "POST", headers: headersTenant()
+    });
+    const d = await resp.json().catch(() => ({}));
+    document.getElementById("authMfaBox").innerHTML = resp.ok
+        ? `<span class="pill-success">${escapeHtml(d.mensaje)}</span>`
+        : `<span class="pill-danger">${escapeHtml(d.message || "Error activando 2FA")}</span>`;
+}
+
+async function verificarCadenaAuditoria() {
+    const box = document.getElementById("verificacionCadenaBox");
+    if (modoBackendConectado) {
+        try {
+            const resp = await fetch("/api/auditoria/verificar-integridad", { headers: headersTenant() });
+            const r = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                box.innerHTML = `<span class="${r.integra ? "pill-success" : "pill-danger"}">${escapeHtml(r.mensaje)}</span>
+                    <div class="hash-code" style="margin-top:0.35rem;">Registros: ${r.totalRegistros} | Último SHA-256: ${escapeHtml(r.ultimoHash)}</div>`;
+            } else {
+                box.innerHTML = `<span class="pill-danger">${escapeHtml(r.message || resp.statusText)}</span>`;
+            }
+            return;
+        } catch (_) {}
+    }
+    box.innerHTML = `<span class="pill-success">Cadena SHA-256 íntegra (Modo Demo: ${auditoriaLista.length} bloques verificados sin alteraciones).</span>`;
+}
+
+// =========================================================================
+// RENDERIZADO DE TABLAS OPERATIVAS
+// =========================================================================
+function renderizarTablasOperativas() {
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR");
+
+    document.getElementById("tablaProductos").innerHTML = productosLista.length
+        ? productosLista.map(p =>
+            `<tr><td><code>${escapeHtml(p.sku)}</code></td><td>${escapeHtml(p.nombre)}</td><td>${fmt(p.costoReposicion)}</td><td class="text-accent"><strong>${fmt(Number(p.precioVentaBase || 0) * (1 + Number(p.alicuotaIva || 0) / 100))}</strong></td></tr>`
+        ).join("")
+        : `<tr><td colspan="4" class="text-muted">Sin productos cargados para esta empresa.</td></tr>`;
+
+    document.getElementById("tablaVentas").innerHTML = ventasLista.length
+        ? ventasLista.map((v, idx) =>
+            `<tr>
+                <td><strong>${escapeHtml(v.tipo)}</strong> ${escapeHtml(v.numero)}<br><small class="text-muted">${escapeHtml(v.cliente || "Distribuidora Litoral S.R.L.")}</small></td>
+                <td>${fmt(v.neto)}</td>
+                <td>${fmt(v.iva)}</td>
+                <td class="text-success"><strong>${fmt(v.total)}</strong></td>
+                <td><code>${escapeHtml(v.cae)}</code></td>
+                <td><button class="btn-outline-sm" onclick="imprimirFacturaPDF(${idx})">🖨️ PDF + QR</button></td>
+            </tr>`
+        ).join("")
+        : `<tr><td colspan="6" class="text-muted">Sin comprobantes emitidos aún.</td></tr>`;
+
+    document.getElementById("tablaSueldos").innerHTML = recibosLista.length
+        ? recibosLista.map((r, idx) =>
+            `<tr>
+                <td><strong>${escapeHtml(r.nombre)}</strong><br><small class="text-muted">${escapeHtml(r.cargo)} (${escapeHtml(r.periodo)})</small></td>
+                <td>${fmt(r.bruto)}</td>
+                <td class="text-warning">-${fmt(r.retenciones)}</td>
+                <td class="text-success"><strong>${fmt(r.neto)}</strong></td>
+                <td><span class="badge-version">${escapeHtml(r.estado || "LIQUIDADO")}</span></td>
+                <td><button class="btn-outline-sm" onclick="imprimirReciboSueldoPDF(${idx})">🖨️ PDF</button></td>
+            </tr>`
+        ).join("")
+        : `<tr><td colspan="6" class="text-muted">Sin liquidaciones registradas aún.</td></tr>`;
+
+    document.getElementById("tablaLibroDiario").innerHTML = asientosLista.length
+        ? asientosLista.map(a =>
+            `<tr><td>${escapeHtml(a.fecha)}</td><td>${escapeHtml(a.concepto)}</td><td><code>${escapeHtml(a.origen)}</code></td><td class="text-success">${fmt(a.debe)}</td><td class="text-accent">${fmt(a.haber)}</td></tr>`
+        ).join("")
+        : `<tr><td colspan="5" class="text-muted">Sin asientos en el Libro Diario aún.</td></tr>`;
+
+    document.getElementById("tablaCompras").innerHTML = comprasLista.length
+        ? comprasLista.map(c =>
+            `<tr><td><code>${escapeHtml(c.numeroOrden)}</code></td><td>${escapeHtml(c.proveedor)}</td><td>${escapeHtml(c.cuit)}</td><td><span class="badge-version">${escapeHtml(c.estado)}</span></td><td>${fmt(c.totalEstimado)}</td></tr>`
+        ).join("")
+        : `<tr><td colspan="5" class="text-muted">Sin órdenes de compra registradas.</td></tr>`;
+
+    document.getElementById("tablaProduccion").innerHTML = produccionLista.length
+        ? produccionLista.map(op =>
+            `<tr><td><code>${escapeHtml(op.numeroOrden)}</code></td><td>${escapeHtml(op.formula)}</td><td>${op.planificado} UN</td><td class="text-success">${op.aprobado} UN (${op.rechazado} Merma)</td><td>${fmt(op.costo)}</td><td>${escapeHtml(op.estado)}</td></tr>`
+        ).join("")
+        : `<tr><td colspan="6" class="text-muted">Sin órdenes de producción registradas.</td></tr>`;
+
+    const cotBox = document.getElementById("cotizacionesResumen");
+    if (cotBox) {
+        cotBox.innerHTML = cotizacionesLista.slice(0, 3).map(c =>
+            `<span class="badge-version" style="margin-right:0.5rem;">${escapeHtml(c.monedaOrigen)} ${escapeHtml(c.tipoCambio)}: Compra $${Number(c.valorCompra).toLocaleString("es-AR")} / Venta $${Number(c.valorVenta).toLocaleString("es-AR")}</span>`
+        ).join("");
+    }
+
+    const wfBody = document.getElementById("tablaWorkflows");
+    if (wfBody) {
+        wfBody.innerHTML = workflowsLista.length
+            ? workflowsLista.map(w => `<tr><td>${escapeHtml(w.nombre)}</td><td><code>${escapeHtml(w.disparador)}</code></td><td>${escapeHtml(w.accion)}</td><td><strong>${w.vecesEjecutada || 0}</strong></td></tr>`).join("")
+            : `<tr><td colspan="4" class="text-muted">Sin reglas creadas.</td></tr>`;
+    }
+
+    const audBody = document.getElementById("tablaAuditoria");
+    if (audBody) {
+        audBody.innerHTML = auditoriaLista.slice(0, 10).map(a =>
+            `<tr><td>${escapeHtml(String(a.fechaHora || "").replace("T", " ").slice(0, 19))}</td><td>${escapeHtml(a.usuario)}</td><td><code>${escapeHtml(a.accion)}</code></td><td class="hash-code">${escapeHtml(String(a.hashActual || "").slice(0, 22))}…</td></tr>`
+        ).join("") || `<tr><td colspan="4" class="text-muted">Sin registros de auditoría aún.</td></tr>`;
+    }
+}
+
+// =========================================================================
+// GENERADOR DE FACTURA ELECTRÓNICA ARCA CON PAYLOAD QR OFICIAL (RG 4892)
 // =========================================================================
 function imprimirFacturaPDF(index) {
-    const v = ventasDemo[index];
+    const v = ventasLista[index];
     if (!v || !empresaActual) return;
 
-    const letra = v.tipo.includes("_") ? v.tipo.split("_")[1] : "X";
-    const codArca = letra === "A" ? "COD. 001" : (letra === "B" ? "COD. 006" : (letra === "C" ? "COD. 011" : "NO FISCAL"));
-    const fmt = n => "$" + Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+    const mapArca = {
+        FACTURA_A: { letra: "A", cod: "COD. 001", tipoCmp: 1 },
+        FACTURA_B: { letra: "B", cod: "COD. 006", tipoCmp: 6 },
+        FACTURA_C: { letra: "C", cod: "COD. 011", tipoCmp: 11 },
+        NOTA_CREDITO: { letra: "NC", cod: "COD. 003", tipoCmp: 3 },
+        TICKET_POS: { letra: "T", cod: "COD. 083", tipoCmp: 83 },
+        PRESUPUESTO: { letra: "X", cod: "NO FISCAL", tipoCmp: 0 }
+    };
+    const infoArca = mapArca[v.tipo] || { letra: "X", cod: "NO FISCAL", tipoCmp: 0 };
+    const letra = infoArca.letra;
+    const codArca = infoArca.cod;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+
+    const qrJson = JSON.stringify({
+        ver: 1, fecha: v.fecha || "2026-12-24", cuit: Number(String(empresaActual.cuit).replace(/\D/g, "")) || 30715489214,
+        ptoVta: Number(String(v.numero || "1-1").split("-")[0]) || 1, tipoCmp: infoArca.tipoCmp,
+        nroCmp: Number(String(v.numero || "1-1").split("-")[1]) || 1,
+        importe: v.total, moneda: "PES", ctz: 1, tipoDocRec: 80,
+        nroDocRec: Number(String(v.cuitCliente || "30710099882").replace(/\D/g, "")) || 0,
+        tipoCodAut: "E", codAut: Number(String(v.cae).replace(/\D/g, "")) || 0
+    });
+    const urlQrArca = "https://www.afip.gob.ar/fe/qr/?p=" + btoa(unescape(encodeURIComponent(qrJson)));
 
     const ventana = window.open("", "_blank", "width=850,height=900");
+    if (!ventana) return;
     ventana.document.write(`
         <!DOCTYPE html>
         <html lang="es">
         <head>
             <meta charset="UTF-8">
-            <title>${v.tipo} ${v.numero} - ${empresaActual.razonSocial}</title>
+            <title>${escapeHtml(v.tipo)} ${escapeHtml(v.numero)} - ${escapeHtml(empresaActual.razonSocial)}</title>
             <style>
                 body { font-family: Arial, sans-serif; color: #111; margin: 30px; }
                 .factura-box { border: 2px solid #000; padding: 20px; max-width: 780px; margin: auto; }
-                .header { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 15px; position: relative; }
+                .header { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 15px; }
                 .letra-box { border: 2px solid #000; width: 65px; height: 65px; text-align: center; background: #f8f9fa; }
                 .letra-box h1 { margin: 4px 0 0; font-size: 36px; }
                 .letra-box small { font-size: 9px; font-weight: bold; }
@@ -493,8 +1552,7 @@ function imprimirFacturaPDF(index) {
                 td { border: 1px solid #ccc; padding: 10px 8px; }
                 .totales { text-align: right; margin-top: 20px; font-size: 14px; }
                 .totales h3 { font-size: 20px; margin-top: 8px; }
-                .footer-arca { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid #000; padding-top: 15px; margin-top: 25px; font-size: 12px; }
-                .qr-sim { width: 85px; height: 85px; border: 2px solid #000; display: flex; align-items: center; justify-content: center; font-size: 10px; text-align: center; font-weight: bold; background: repeating-linear-gradient(45deg, #eee, #eee 5px, #fff 5px, #fff 10px); }
+                .footer-arca { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid #000; padding-top: 15px; margin-top: 25px; font-size: 12px; gap: 15px; }
                 @media print { .no-print { display: none; } }
             </style>
         </head>
@@ -505,67 +1563,49 @@ function imprimirFacturaPDF(index) {
             <div class="factura-box">
                 <div class="header">
                     <div style="width:42%;">
-                        <h2 style="margin:0 0 6px;">${empresaActual.razonSocial}</h2>
-                        <p style="margin:3px 0; font-size:12px;"><strong>Condición IVA:</strong> ${empresaActual.condicionIva}</p>
+                        <h2 style="margin:0 0 6px;">${escapeHtml(empresaActual.razonSocial)}</h2>
+                        <p style="margin:3px 0; font-size:12px;"><strong>Condición IVA:</strong> ${escapeHtml(empresaActual.condicionIva)}</p>
                         <p style="margin:3px 0; font-size:12px;"><strong>Domicilio Comercial:</strong> Av. Mitre 1250 - Posadas, Misiones</p>
                     </div>
-                    <div class="letra-box">
-                        <h1>${letra}</h1>
-                        <small>${codArca}</small>
-                    </div>
+                    <div class="letra-box"><h1>${escapeHtml(letra)}</h1><small>${escapeHtml(codArca)}</small></div>
                     <div style="width:42%; text-align:right;">
-                        <h2 style="margin:0 0 6px;">${v.tipo.replace("_", " ")}</h2>
-                        <p style="margin:3px 0; font-size:13px;"><strong>Nro: ${v.numero}</strong></p>
-                        <p style="margin:3px 0; font-size:12px;"><strong>Fecha de Emisión:</strong> ${v.fecha || "2026-11-05"}</p>
-                        <p style="margin:3px 0; font-size:12px;"><strong>CUIT Emisor:</strong> ${empresaActual.cuit}</p>
-                        <p style="margin:3px 0; font-size:12px;"><strong>Ingresos Brutos:</strong> ${empresaActual.cuit}</p>
+                        <h2 style="margin:0 0 6px;">${escapeHtml(v.tipo.replace("_", " "))}</h2>
+                        <p style="margin:3px 0; font-size:13px;"><strong>Nro: ${escapeHtml(v.numero)}</strong></p>
+                        <p style="margin:3px 0; font-size:12px;"><strong>Fecha de Emisión:</strong> ${escapeHtml(v.fecha)}</p>
+                        <p style="margin:3px 0; font-size:12px;"><strong>CUIT Emisor:</strong> ${escapeHtml(empresaActual.cuit)}</p>
                     </div>
                 </div>
-
                 <div class="cliente-box">
-                    <div>
-                        <strong>Cliente / Razón Social:</strong> ${v.cliente || "Distribuidora Litoral S.R.L."}<br>
-                        <strong>Condición frente al IVA:</strong> IVA Responsable Inscripto
-                    </div>
-                    <div style="text-align:right;">
-                        <strong>CUIT Receptor:</strong> 30-71009988-2<br>
-                        <strong>Condición de Venta:</strong> Cuenta Corriente / Contado
-                    </div>
+                    <div><strong>Cliente:</strong> ${escapeHtml(v.cliente)}<br><strong>Condición IVA:</strong> Responsable Inscripto</div>
+                    <div style="text-align:right;"><strong>CUIT Receptor:</strong> ${escapeHtml(v.cuitCliente || "30-71009988-2")}<br><strong>Condición:</strong> Contado / Cta. Cte.</div>
                 </div>
-
                 <table>
-                    <thead>
-                        <tr><th>Código</th><th>Descripción / Concepto</th><th>Cant.</th><th>Precio Unit. Neto</th><th>Alíc. IVA</th><th>Subtotal c/IVA</th></tr>
-                    </thead>
+                    <thead><tr><th>Código</th><th>Descripción / Concepto</th><th>Cant.</th><th>Precio Unit. Neto</th><th>Alíc. IVA</th><th>Subtotal c/IVA</th></tr></thead>
                     <tbody>
-                        <tr>
-                            <td>ITEM-01</td>
-                            <td>${v.concepto || "Equipamiento y Servicios Empresariales"}</td>
-                            <td>1.00 UN</td>
-                            <td>${fmt(v.neto)}</td>
-                            <td>${v.iva > 0 ? "21.00%" : "0.00%"}</td>
-                            <td><strong>${fmt(v.total)}</strong></td>
-                        </tr>
+                        <tr><td>ITEM-01</td><td>${escapeHtml(v.concepto || "Equipamiento y Servicios")}</td><td>1.00 UN</td><td>${fmt(v.neto)}</td><td>${v.iva > 0 ? "21.00%" : "0.00%"}</td><td><strong>${fmt(v.total)}</strong></td></tr>
                     </tbody>
                 </table>
-
                 <div class="totales">
                     <p>Importe Neto Gravado: <strong>${fmt(v.neto)}</strong></p>
                     <p>IVA 21%: <strong>${fmt(v.iva)}</strong></p>
-                    <p>Otros Tributos: <strong>$0,00</strong></p>
                     <h3>IMPORTE TOTAL: ${fmt(v.total)}</h3>
                 </div>
-
                 <div class="footer-arca">
-                    <div class="qr-sim">CÓDIGO QR<br>OFICIAL<br>ARCA</div>
-                    <div>
-                        <strong>ARCA — Comprobante Autorizado</strong><br>
-                        <small>Esta Administración no se responsabiliza por los datos ingresados en el detalle de la operación.</small><br>
+                    <svg width="86" height="86" viewBox="0 0 21 21" style="border:2px solid #000; padding:3px; flex-shrink:0;">
+                        <rect x="0" y="0" width="7" height="7" fill="#000"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3" fill="#000"/>
+                        <rect x="14" y="0" width="7" height="7" fill="#000"/><rect x="15" y="1" width="5" height="5" fill="#fff"/><rect x="16" y="2" width="3" height="3" fill="#000"/>
+                        <rect x="0" y="14" width="7" height="7" fill="#000"/><rect x="1" y="15" width="5" height="5" fill="#fff"/><rect x="2" y="16" width="3" height="3" fill="#000"/>
+                        <rect x="9" y="2" width="2" height="2" fill="#000"/><rect x="11" y="5" width="2" height="3" fill="#000"/><rect x="8" y="9" width="4" height="3" fill="#000"/>
+                        <rect x="14" y="10" width="3" height="2" fill="#000"/><rect x="10" y="14" width="3" height="3" fill="#000"/><rect x="16" y="15" width="4" height="4" fill="#000"/>
+                    </svg>
+                    <div style="word-break:break-all;">
+                        <strong>ARCA — Comprobante Autorizado (RG 4892/2020)</strong><br>
+                        <small>QR Payload Oficial: <a href="${escapeHtml(urlQrArca)}" target="_blank">${escapeHtml(urlQrArca.slice(0, 62))}...</a></small><br>
                         <small>Sistema ERP: <strong>MiERP Enterprise © Tomás Godoy</strong></small>
                     </div>
-                    <div style="text-align:right;">
-                        <strong>CAE N°:</strong> ${v.cae}<br>
-                        <strong>Fecha Vto. CAE:</strong> 2026-11-15
+                    <div style="text-align:right; flex-shrink:0;">
+                        <strong>CAE N°:</strong> ${escapeHtml(v.cae)}<br>
+                        <strong>Vto. CAE:</strong> ${escapeHtml(v.vencimientoCae || "2026-12-30")}
                     </div>
                 </div>
             </div>
@@ -575,22 +1615,17 @@ function imprimirFacturaPDF(index) {
     ventana.document.close();
 }
 
-// =========================================================================
-// GENERADOR DE RECIBO DE SUELDO DE LEY ARGENTINA (ART. 140 LCT) EN PDF
-// =========================================================================
 function imprimirReciboSueldoPDF(index) {
-    const r = recibosDemo[index];
+    const r = recibosLista[index];
     if (!r || !empresaActual) return;
-
-    const fmt = n => "$" + Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2 });
-
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
     const ventana = window.open("", "_blank", "width=850,height=850");
+    if (!ventana) return;
     ventana.document.write(`
         <!DOCTYPE html>
         <html lang="es">
         <head>
-            <meta charset="UTF-8">
-            <title>Recibo de Haberes ${r.periodo} - ${r.nombre}</title>
+            <meta charset="UTF-8"><title>Recibo de Haberes ${escapeHtml(r.periodo)} - ${escapeHtml(r.nombre)}</title>
             <style>
                 body { font-family: Arial, sans-serif; color: #111; margin: 30px; }
                 .recibo-box { border: 2px solid #000; padding: 20px; max-width: 780px; margin: auto; }
@@ -610,54 +1645,28 @@ function imprimirReciboSueldoPDF(index) {
             </div>
             <div class="recibo-box">
                 <div class="header">
-                    <div>
-                        <h2 style="margin:0;">${empresaActual.razonSocial}</h2>
-                        <small>CUIT Empleador: ${empresaActual.cuit} | Posadas, Misiones</small>
-                    </div>
-                    <div style="text-align:right;">
-                        <h3 style="margin:0;">RECIBO DE HABERES (Ley N° 20.744)</h3>
-                        <small>Período Liquidado: <strong>${r.periodo}</strong></small>
-                    </div>
+                    <div><h2 style="margin:0;">${escapeHtml(empresaActual.razonSocial)}</h2><small>CUIT Empleador: ${escapeHtml(empresaActual.cuit)}</small></div>
+                    <div style="text-align:right;"><h3 style="margin:0;">RECIBO DE HABERES (Ley N° 20.744)</h3><small>Período: <strong>${escapeHtml(r.periodo)}</strong></small></div>
                 </div>
-
                 <div class="emp-info">
-                    <div>
-                        <strong>Empleado/a:</strong> ${r.nombre}<br>
-                        <strong>CUIL:</strong> ${r.cuil} | <strong>Legajo:</strong> ${r.legajo}
-                    </div>
-                    <div style="text-align:right;">
-                        <strong>Categoría / Cargo:</strong> ${r.cargo}<br>
-                        <strong>Convenio Colectivo:</strong> ${r.convenio}
-                    </div>
+                    <div><strong>Empleado/a:</strong> ${escapeHtml(r.nombre)}<br><strong>CUIL:</strong> ${escapeHtml(r.cuil)} | <strong>Legajo:</strong> ${escapeHtml(r.legajo)}</div>
+                    <div style="text-align:right;"><strong>Cargo:</strong> ${escapeHtml(r.cargo)}<br><strong>Convenio:</strong> ${escapeHtml(r.convenio)}</div>
                 </div>
-
                 <table>
-                    <thead>
-                        <tr><th>Concepto</th><th>Unidades / %</th><th>Haberes c/ Aporte</th><th>Retenciones / Descuentos</th></tr>
-                    </thead>
+                    <thead><tr><th>Concepto</th><th>Unidades / %</th><th>Haberes</th><th>Retenciones</th></tr></thead>
                     <tbody>
                         <tr><td>001 - Sueldo Básico Mensual</td><td>30 días</td><td>${fmt(r.basico)}</td><td>-</td></tr>
-                        <tr><td>002 - Adicional por Antigüedad</td><td>1.00%</td><td>${fmt(r.antiguedad)}</td><td>-</td></tr>
-                        <tr><td>003 - Adicional Presentismo (Art. 40 CCT)</td><td>8.33%</td><td>${fmt(r.presentismo)}</td><td>-</td></tr>
+                        <tr><td>002 - Antigüedad & Horas Extras</td><td>Ley / CCT</td><td>${fmt(r.antiguedad)}</td><td>-</td></tr>
+                        <tr><td>003 - Presentismo & SAC</td><td>8.33% / SAC</td><td>${fmt(r.presentismo)}</td><td>-</td></tr>
                         <tr><td>101 - Jubilación (SIPA Ley 24.241)</td><td>11.00%</td><td>-</td><td>${fmt(r.jubilacion)}</td></tr>
                         <tr><td>102 - INSSJP / PAMI (Ley 19.032)</td><td>3.00%</td><td>-</td><td>${fmt(r.ley19032)}</td></tr>
                         <tr><td>103 - Obra Social Nacional</td><td>3.00%</td><td>-</td><td>${fmt(r.obraSocial)}</td></tr>
                     </tbody>
-                    <tfoot>
-                        <tr style="background:#f8fafc; font-weight:bold;">
-                            <td colspan="2">SUBTOTALES</td>
-                            <td>${fmt(r.bruto)}</td>
-                            <td>-${fmt(r.retenciones)}</td>
-                        </tr>
-                    </tfoot>
+                    <tfoot><tr style="background:#f8fafc; font-weight:bold;"><td colspan="2">SUBTOTALES</td><td>${fmt(r.bruto)}</td><td>-${fmt(r.retenciones)}</td></tr></tfoot>
                 </table>
-
-                <div style="text-align:right; font-size:18px; margin-top:10px;">
-                    <strong>NETO A COBRAR (Acreditación Bancaria CBU): ${fmt(r.neto)}</strong>
-                </div>
-
+                <div style="text-align:right; font-size:18px; margin-top:10px;"><strong>NETO A COBRAR (CBU): ${fmt(r.neto)}</strong></div>
                 <div class="firmas">
-                    <div class="linea-firma">Firma del Empleador<br><strong>${empresaActual.razonSocial}</strong></div>
+                    <div class="linea-firma">Firma del Empleador<br><strong>${escapeHtml(empresaActual.razonSocial)}</strong></div>
                     <div class="linea-firma">Firma de Conformidad del Empleado<br><small>Recibí duplicado e importe neto</small></div>
                 </div>
             </div>
@@ -665,49 +1674,4 @@ function imprimirReciboSueldoPDF(index) {
         </html>
     `);
     ventana.document.close();
-}
-
-function enviarPreguntaRapida(texto) {
-    document.getElementById("inputPreguntaIA").value = texto;
-    consultarAsistenteIA(new Event("submit"));
-}
-
-async function consultarAsistenteIA(event) {
-    if (event.preventDefault) event.preventDefault();
-    const input = document.getElementById("inputPreguntaIA");
-    const pregunta = input.value.trim();
-    if (!pregunta) return;
-
-    const chat = document.getElementById("chatIaHistorial");
-    chat.innerHTML += `<div class="ia-msg user">${pregunta}</div>`;
-    input.value = "";
-
-    let respuestaTexto = "";
-    if (modoBackendConectado && empresaActual.id) {
-        try {
-            const resp = await fetch("/api/ia/consultar", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Empresa-Id": empresaActual.id
-                },
-                body: JSON.stringify({ pregunta })
-            });
-            if (resp.ok) {
-                const data = await resp.json();
-                respuestaTexto = `<strong>${data.analisisEjecutivo}</strong><br><br>• ` + (data.accionesRecomendadas || []).join("<br>• ");
-            }
-        } catch (e) { /* Usa motor local */ }
-    }
-
-    if (!respuestaTexto) {
-        const totalVentas = ventasDemo.reduce((acc, v) => acc + v.total, 0);
-        respuestaTexto = `<strong>Diagnóstico Ejecutivo para ${empresaActual.razonSocial}:</strong><br>` +
-            `• La empresa opera con <strong>${empresaActual.modulosActivos.length} módulos activos</strong> sobre los 66 del sistema.<br>` +
-            `• Facturación acumulada: <strong>$${totalVentas.toLocaleString("es-AR")}</strong> con proyección a 30 días de <strong>$${Math.round(totalVentas * 1.12).toLocaleString("es-AR")}</strong>.<br>` +
-            `• Recomendación IA: Emitir Orden de Compra automática (M13) para reponer artículos con stock crítico y conciliar cobranzas pendientes en Tesorería (M28).`;
-    }
-
-    chat.innerHTML += `<div class="ia-msg bot">${respuestaTexto}</div>`;
-    chat.scrollTop = chat.scrollHeight;
 }

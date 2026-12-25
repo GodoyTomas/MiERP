@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 public class ContabilidadService {
@@ -20,13 +22,21 @@ public class ContabilidadService {
 
     @Transactional
     public AsientoContable registrarAsiento(AsientoContable asiento) {
+        if (asiento.getRenglones() == null || asiento.getRenglones().isEmpty()) {
+            throw new IllegalArgumentException("El asiento contable debe contener al menos un renglón.");
+        }
+
         BigDecimal sumaDebe = BigDecimal.ZERO;
         BigDecimal sumaHaber = BigDecimal.ZERO;
 
         for (RenglonAsiento renglon : asiento.getRenglones()) {
             renglon.setAsiento(asiento);
-            sumaDebe = sumaDebe.add(renglon.getDebe());
-            sumaHaber = sumaHaber.add(renglon.getHaber());
+            BigDecimal debe = renglon.getDebe() != null ? renglon.getDebe() : BigDecimal.ZERO;
+            BigDecimal haber = renglon.getHaber() != null ? renglon.getHaber() : BigDecimal.ZERO;
+            renglon.setDebe(debe);
+            renglon.setHaber(haber);
+            sumaDebe = sumaDebe.add(debe);
+            sumaHaber = sumaHaber.add(haber);
         }
 
         // Regla de oro de la Partida Doble: El Debe tiene que ser exactamente igual al Haber
@@ -36,6 +46,12 @@ public class ContabilidadService {
             );
         }
 
+        if (asiento.getFechaContable() == null) {
+            asiento.setFechaContable(LocalDate.now());
+        }
+        if (asiento.getFechaRegistro() == null) {
+            asiento.setFechaRegistro(LocalDateTime.now());
+        }
         asiento.setTotalDebe(sumaDebe);
         asiento.setTotalHaber(sumaHaber);
         return asientoRepository.save(asiento);

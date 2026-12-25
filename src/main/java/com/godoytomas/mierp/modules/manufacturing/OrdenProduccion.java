@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.manufacturing;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.modules.inventory.Deposito;
 import jakarta.persistence.*;
@@ -12,6 +13,7 @@ import java.time.LocalDateTime;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class OrdenProduccion {
 
     @Id
@@ -41,16 +43,20 @@ public class OrdenProduccion {
     private BigDecimal cantidadPlanificada;
 
     // Módulo 44: Control de calidad (unidades aprobadas vs defectuosas)
+    @Builder.Default
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal cantidadAprobadaCalidad = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal cantidadRechazadaCalidad = BigDecimal.ZERO;
 
     // Módulo 46: Costos totales reales de fabricación del lote
+    @Builder.Default
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal costoTotalFabricacion = BigDecimal.ZERO;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private EstadoProduccion estado = EstadoProduccion.PLANIFICADA_MRP;
@@ -58,6 +64,7 @@ public class OrdenProduccion {
     @Column(length = 250)
     private String dictamenControlCalidad;
 
+    @Builder.Default
     private LocalDateTime fechaInicio = LocalDateTime.now();
     private LocalDateTime fechaFinalizacion;
 

@@ -3,6 +3,7 @@ package com.godoytomas.mierp.modules.bi;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
+import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.modules.inventory.ExistenciaStock;
 import com.godoytomas.mierp.modules.inventory.ExistenciaStockRepository;
 import com.godoytomas.mierp.modules.purchases.Proveedor;
@@ -42,23 +43,27 @@ public class BusinessIntelligenceService {
 
     public ResumenDashboardDTO construirDashboard(Long empresaId) {
         Empresa empresa = empresaRepository.findById(empresaId)
-                .orElseThrow(() -> new IllegalArgumentException("Empresa no encontrada: " + empresaId));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
 
-        // 1. Sumarizar Facturación
+        // 1. Sumarizar Facturación (restando Notas de Crédito y excluyendo Presupuestos/Pedidos)
         List<ComprobanteVenta> ventas = ventaRepository.findByEmpresaIdOrderByFechaEmisionDesc(empresaId);
         BigDecimal totalVentas = ventas.stream()
-                .filter(v -> v.getTipo() != ComprobanteVenta.TipoComprobante.PRESUPUESTO)
-                .map(ComprobanteVenta::getTotalFinal)
+                .filter(v -> v.getTipo() != ComprobanteVenta.TipoComprobante.PRESUPUESTO
+                        && v.getTipo() != ComprobanteVenta.TipoComprobante.PEDIDO)
+                .map(v -> {
+                    BigDecimal total = v.getTotalFinal() != null ? v.getTotalFinal() : BigDecimal.ZERO;
+                    return v.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO ? total.negate() : total;
+                })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // 2. Sumarizar Cuentas por Cobrar (Clientes)
         BigDecimal porCobrar = clienteRepository.findByEmpresaIdAndActivoTrue(empresaId).stream()
-                .map(Cliente::getSaldoCuentaCorriente)
+                .map(c -> c.getSaldoCuentaCorriente() != null ? c.getSaldoCuentaCorriente() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // 3. Sumarizar Cuentas por Pagar (Proveedores)
         BigDecimal porPagar = proveedorRepository.findByEmpresaIdAndActivoTrue(empresaId).stream()
-                .map(Proveedor::getSaldoDeuda)
+                .map(p -> p.getSaldoDeuda() != null ? p.getSaldoDeuda() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // 4. Detectar Alertas Inteligentes (Stock Crítico y Deudas)

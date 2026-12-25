@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.hr;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.time.LocalTime;
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class RegistroAsistencia {
 
     @Id
@@ -21,19 +23,23 @@ public class RegistroAsistencia {
     @JoinColumn(name = "empleado_id", nullable = false)
     private Empleado empleado;
 
+    @Builder.Default
     @Column(nullable = false)
     private LocalDate fecha = LocalDate.now();
 
     private LocalTime horaEntrada;
     private LocalTime horaSalida;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private EstadoPresencia estado = EstadoPresencia.PRESENTE;
 
+    @Builder.Default
     @Column(nullable = false, precision = 5, scale = 2)
     private BigDecimal horasExtras50 = BigDecimal.ZERO;
 
+    @Builder.Default
     @Column(nullable = false, precision = 5, scale = 2)
     private BigDecimal horasExtras100 = BigDecimal.ZERO;
 

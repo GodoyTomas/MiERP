@@ -1,0 +1,224 @@
+package com.godoytomas.mierp.modules.automation;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.godoytomas.mierp.core.tenant.CodigoModulo;
+import com.godoytomas.mierp.core.tenant.Empresa;
+import com.godoytomas.mierp.modules.inventory.Producto;
+import com.godoytomas.mierp.modules.inventory.ProductoRepository;
+import com.godoytomas.mierp.modules.purchases.MercaderiaRecibidaEvent;
+import com.godoytomas.mierp.modules.purchases.OrdenCompra;
+import com.godoytomas.mierp.modules.sales.ComprobanteVenta;
+import com.godoytomas.mierp.modules.sales.VentaConfirmadaEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class AutomatizacionService {
+
+    private final ReglaWorkflowRepository workflowRepository;
+    private final WebhookSubscripcionRepository webhookRepository;
+    private final EventoOutboxRepository outboxRepository;
+    private final ProductoRepository productoRepository;
+    private final ObjectMapper objectMapper;
+
+    public AutomatizacionService(ReglaWorkflowRepository workflowRepository,
+                                 WebhookSubscripcionRepository webhookRepository,
+                                 EventoOutboxRepository outboxRepository,
+                                 ProductoRepository productoRepository,
+                                 ObjectMapper objectMapper) {
+        this.workflowRepository = workflowRepository;
+        this.webhookRepository = webhookRepository;
+        this.outboxRepository = outboxRepository;
+        this.productoRepository = productoRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    @EventListener
+    public void alConfirmarVenta(VentaConfirmadaEvent event) {
+        ComprobanteVenta comp = event.getComprobante();
+        Empresa empresa = comp.getEmpresa();
+        if (empresa == null) return;
+
+        // 1. Evaluar Reglas No-Code (M53)
+        if (empresa.getModulosActivos().contains(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)) {
+            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_CONFIRMADA, comp.getTotalFinal());
+            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_ALTO_MONTO, comp.getTotalFinal());
+        }
+
+        // 2. Registrar evento en Outbox Transaccional (M61 / M66)
+        if (empresa.getModulosActivos().contains(CodigoModulo.M61_API_INTEGRACIONES)
+                || empresa.getModulosActivos().contains(CodigoModulo.M66_ECOMMERCE)) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("comprobanteId", comp.getId());
+            payload.put("tipo", comp.getTipo().name());
+            payload.put("numero", comp.getNumeroComprobante());
+            payload.put("total", comp.getTotalFinal());
+            payload.put("cae", comp.getCaeArca());
+            encolarOutbox(empresa, "VENTA_CONFIRMADA", String.valueOf(comp.getId()), payload);
+        }
+    }
+
+    @EventListener
+    public void alRecibirMercaderia(MercaderiaRecibidaEvent event) {
+        OrdenCompra orden = event.getOrdenCompra();
+        Empresa empresa = orden.getEmpresa();
+        if (empresa == null) return;
+
+        if (empresa.getModulosActivos().contains(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)) {
+            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.MERCADERIA_RECIBIDA, orden.getTotalEstimado());
+        }
+        if (empresa.getModulosActivos().contains(CodigoModulo.M61_API_INTEGRACIONES)
+                || empresa.getModulosActivos().contains(CodigoModulo.M66_ECOMMERCE)) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ordenCompraId", orden.getId());
+            payload.put("numeroOrden", orden.getNumeroOrden());
+            payload.put("totalEstimado", orden.getTotalEstimado());
+            encolarOutbox(empresa, "COMPRA_RECIBIDA", String.valueOf(orden.getId()), payload);
+        }
+    }
+
+    private void evaluarWorkflows(Empresa empresa, ReglaWorkflow.TipoDisparador disparador, BigDecimal monto) {
+        List<ReglaWorkflow> reglas = workflowRepository.findByEmpresaIdAndDisparadorAndActivaTrue(empresa.getId(), disparador);
+        BigDecimal valor = monto != null ? monto : BigDecimal.ZERO;
+        for (ReglaWorkflow regla : reglas) {
+            BigDecimal umbral = regla.getMontoUmbral() != null ? regla.getMontoUmbral() : BigDecimal.ZERO;
+            if (valor.compareTo(umbral) >= 0) {
+                regla.setVecesEjecutada((regla.getVecesEjecutada() != null ? regla.getVecesEjecutada() : 0) + 1);
+                workflowRepository.save(regla);
+            }
+        }
+    }
+
+    public EventoOutbox encolarOutbox(Empresa empresa, String tipoEvento, String agregadoId, Map<String, Object> payload) {
+        try {
+            String json = objectMapper.writeValueAsString(payload);
+            return outboxRepository.save(EventoOutbox.builder()
+                    .empresa(empresa)
+                    .tipoEvento(tipoEvento)
+                    .agregadoId(agregadoId)
+                    .payloadJson(json)
+                    .estado(EventoOutbox.EstadoOutbox.PENDIENTE)
+                    .build());
+        } catch (Exception ex) {
+            throw new IllegalStateException("Error serializando evento Outbox.", ex);
+        }
+    }
+
+    @Transactional
+    public Map<String, Object> procesarOutboxPendiente(Long empresaId) {
+        List<EventoOutbox> pendientes = outboxRepository.findByEmpresaIdAndEstado(empresaId, EventoOutbox.EstadoOutbox.PENDIENTE);
+        List<WebhookSubscripcion> webhooks = webhookRepository.findByEmpresaIdAndActivoTrue(empresaId);
+
+        int entregados = 0;
+        int errores = 0;
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+
+        for (EventoOutbox evento : pendientes) {
+            List<WebhookSubscripcion> destinos = webhooks.stream()
+                    .filter(w -> "TODOS".equalsIgnoreCase(w.getEventoSuscripto())
+                            || w.getEventoSuscripto().equalsIgnoreCase(evento.getTipoEvento()))
+                    .toList();
+
+            if (destinos.isEmpty()) {
+                evento.setEstado(EventoOutbox.EstadoOutbox.ENTREGADO);
+                evento.setUltimoResultado("Procesado internamente (sin webhooks externos suscriptos).");
+                evento.setFechaProcesamiento(LocalDateTime.now());
+                outboxRepository.save(evento);
+                entregados++;
+                continue;
+            }
+
+            boolean okTodos = true;
+            StringBuilder log = new StringBuilder();
+            for (WebhookSubscripcion wh : destinos) {
+                try {
+                    String firma = firmarHmac(evento.getPayloadJson(), wh.getSecretoHmac());
+                    HttpRequest req = HttpRequest.newBuilder()
+                            .uri(URI.create(wh.getUrlDestino()))
+                            .header("Content-Type", "application/json")
+                            .header("X-MiERP-Event", evento.getTipoEvento())
+                            .header("X-MiERP-Signature-256", "sha256=" + firma)
+                            .timeout(Duration.ofSeconds(5))
+                            .POST(HttpRequest.BodyPublishers.ofString(evento.getPayloadJson()))
+                            .build();
+                    HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+                    if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                        log.append(wh.getNombreIntegracion()).append(":HTTP ").append(resp.statusCode()).append("; ");
+                    } else {
+                        okTodos = false;
+                        log.append(wh.getNombreIntegracion()).append(":HTTP ").append(resp.statusCode()).append("; ");
+                    }
+                } catch (Exception ex) {
+                    okTodos = false;
+                    log.append(wh.getNombreIntegracion()).append(":ERROR(").append(ex.getMessage()).append("); ");
+                }
+            }
+
+            evento.setReintentos((evento.getReintentos() != null ? evento.getReintentos() : 0) + 1);
+            evento.setFechaProcesamiento(LocalDateTime.now());
+            String resText = log.toString();
+            evento.setUltimoResultado(resText.length() > 290 ? resText.substring(0, 290) : resText);
+            if (okTodos) {
+                evento.setEstado(EventoOutbox.EstadoOutbox.ENTREGADO);
+                entregados++;
+            } else {
+                evento.setEstado(EventoOutbox.EstadoOutbox.ERROR);
+                errores++;
+            }
+            outboxRepository.save(evento);
+        }
+
+        Map<String, Object> resumen = new LinkedHashMap<>();
+        resumen.put("procesados", pendientes.size());
+        resumen.put("entregados", entregados);
+        resumen.put("errores", errores);
+        return resumen;
+    }
+
+    /**
+     * Módulo 66: Sincronización omnicanal de catálogo hacia E-Commerce (Mercado Libre / Tiendanube / Shopify).
+     */
+    @Transactional
+    public Map<String, Object> sincronizarCatalogoEcommerce(Empresa empresa, String canal) {
+        List<Producto> activos = productoRepository.findByEmpresaIdAndActivoTrue(empresa.getId());
+        String canalNorm = (canal != null && !canal.isBlank()) ? canal.trim().toUpperCase() : "TIENDANUBE";
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("canal", canalNorm);
+        payload.put("cantidadArticulos", activos.size());
+        payload.put("skus", activos.stream().map(Producto::getSku).toList());
+        payload.put("timestamp", LocalDateTime.now().toString());
+
+        EventoOutbox ev = encolarOutbox(empresa, "ECOMMERCE_CATALOG_SYNC", canalNorm, payload);
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("canal", canalNorm);
+        resp.put("productosSincronizados", activos.size());
+        resp.put("outboxEventId", ev.getId());
+        resp.put("estado", "ENCOLADO_EN_OUTBOX");
+        resp.put("mensaje", "Catálogo sincronizado para " + canalNorm + " (" + activos.size() + " artículos).");
+        return resp;
+    }
+
+    private String firmarHmac(String payload, String secret) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+    }
+}

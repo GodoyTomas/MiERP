@@ -1,6 +1,9 @@
 package com.godoytomas.mierp.modules.manufacturing;
 
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
+import com.godoytomas.mierp.core.tenant.Empresa;
+import com.godoytomas.mierp.core.tenant.EmpresaRepository;
+import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.core.tenant.RequiereModulo;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,9 +19,12 @@ import java.util.List;
 public class ProduccionController {
 
     private final OrdenProduccionRepository ordenProduccionRepository;
+    private final EmpresaRepository empresaRepository;
 
-    public ProduccionController(OrdenProduccionRepository ordenProduccionRepository) {
+    public ProduccionController(OrdenProduccionRepository ordenProduccionRepository,
+                                EmpresaRepository empresaRepository) {
         this.ordenProduccionRepository = ordenProduccionRepository;
+        this.empresaRepository = empresaRepository;
     }
 
     @GetMapping("/ordenes")
@@ -29,22 +35,40 @@ public class ProduccionController {
     // Módulo 41 y 46: Calcula el costo teórico del lote según la lista de materiales (BOM) al lanzar la orden
     @PostMapping("/ordenes")
     @RequiereModulo(CodigoModulo.M41_PLANIFICACION_MRP)
-    public ResponseEntity<OrdenProduccion> lanzarOrdenProduccion(@RequestBody OrdenProduccion orden) {
+    public ResponseEntity<OrdenProduccion> lanzarOrdenProduccion(
+            @RequestHeader("X-Empresa-Id") Long empresaId,
+            @RequestBody OrdenProduccion orden) {
+        Empresa empresa = empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+        orden.setEmpresa(empresa);
+
         BigDecimal costoInsumosPorUnidad = BigDecimal.ZERO;
 
         if (orden.getFormula() != null && orden.getFormula().getInsumosRequeridos() != null) {
             for (ComponenteBOM comp : orden.getFormula().getInsumosRequeridos()) {
-                BigDecimal costoInsumo = comp.getInsumo().getCostoReposicion()
-                        .multiply(comp.getCantidadNecesariaPorUnidad());
-                costoInsumosPorUnidad = costoInsumosPorUnidad.add(costoInsumo);
+                if (comp.getInsumo() != null && comp.getInsumo().getCostoReposicion() != null
+                        && comp.getCantidadNecesariaPorUnidad() != null) {
+                    BigDecimal costoInsumo = comp.getInsumo().getCostoReposicion()
+                            .multiply(comp.getCantidadNecesariaPorUnidad());
+                    costoInsumosPorUnidad = costoInsumosPorUnidad.add(costoInsumo);
+                }
             }
-            BigDecimal costoUnitarioTotal = costoInsumosPorUnidad.add(orden.getFormula().getCostoManoObraUnitario());
+            BigDecimal manoObra = orden.getFormula().getCostoManoObraUnitario() != null
+                    ? orden.getFormula().getCostoManoObraUnitario()
+                    : BigDecimal.ZERO;
+            BigDecimal cantidad = orden.getCantidadPlanificada() != null
+                    ? orden.getCantidadPlanificada()
+                    : BigDecimal.ONE;
+            BigDecimal costoUnitarioTotal = costoInsumosPorUnidad.add(manoObra);
             orden.setCostoTotalFabricacion(
-                    costoUnitarioTotal.multiply(orden.getCantidadPlanificada()).setScale(2, RoundingMode.HALF_UP)
+                    costoUnitarioTotal.multiply(cantidad).setScale(2, RoundingMode.HALF_UP)
             );
         }
 
         orden.setEstado(OrdenProduccion.EstadoProduccion.EN_PROCESO);
+        if (orden.getFechaInicio() == null) {
+            orden.setFechaInicio(LocalDateTime.now());
+        }
         return ResponseEntity.ok(ordenProduccionRepository.save(orden));
     }
 
@@ -52,13 +76,18 @@ public class ProduccionController {
     @PostMapping("/ordenes/{ordenId}/control-calidad")
     @RequiereModulo(CodigoModulo.M44_CONTROL_CALIDAD)
     public ResponseEntity<OrdenProduccion> finalizarConControlCalidad(
+            @RequestHeader("X-Empresa-Id") Long empresaId,
             @PathVariable Long ordenId,
             @RequestParam BigDecimal aprobadas,
             @RequestParam(defaultValue = "0") BigDecimal rechazadas,
             @RequestParam(defaultValue = "Lote aprobado según estándares") String dictamen) {
 
         OrdenProduccion orden = ordenProduccionRepository.findById(ordenId)
-                .orElseThrow(() -> new IllegalArgumentException("Orden de producción no encontrada: " + ordenId));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Orden de producción no encontrada: " + ordenId));
+
+        if (!orden.getEmpresa().getId().equals(empresaId)) {
+            throw new IllegalArgumentException("La orden de producción no pertenece a la empresa activa.");
+        }
 
         orden.setCantidadAprobadaCalidad(aprobadas);
         orden.setCantidadRechazadaCalidad(rechazadas);

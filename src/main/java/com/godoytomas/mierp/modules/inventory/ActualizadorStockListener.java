@@ -36,6 +36,8 @@ public class ActualizadorStockListener {
 
         if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK) ||
                 event.getDepositoOrigenId() == null ||
+                comprobante.getItems() == null ||
+                comprobante.getItems().isEmpty() ||
                 comprobante.getTipo() == ComprobanteVenta.TipoComprobante.PRESUPUESTO) {
             return;
         }
@@ -78,7 +80,8 @@ public class ActualizadorStockListener {
         Empresa empresa = orden.getEmpresa();
 
         if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK) ||
-                orden.getDepositoDestino() == null) {
+                orden.getDepositoDestino() == null ||
+                orden.getItems() == null) {
             return;
         }
 
