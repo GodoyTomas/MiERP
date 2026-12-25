@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.manufacturing;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.modules.inventory.Producto;
@@ -21,6 +22,7 @@ public class FormulaMaterialBOM {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empresa_id", nullable = false)
     private Empresa empresa;

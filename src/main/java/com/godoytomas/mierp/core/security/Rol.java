@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.core.security;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
@@ -23,9 +24,9 @@ public class Rol {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empresa_id", nullable = false)
-    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private Empresa empresa;
 
     @Column(nullable = false, length = 60)

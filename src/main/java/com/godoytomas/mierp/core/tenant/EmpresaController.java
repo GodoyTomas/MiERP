@@ -14,13 +14,16 @@ public class EmpresaController {
     private final EmpresaRepository empresaRepository;
     private final SucursalRepository sucursalRepository;
     private final ConfiguradorModulosService configuradorModulosService;
+    private final ValidadorModuloAspect validadorModuloAspect;
 
     public EmpresaController(EmpresaRepository empresaRepository,
                              SucursalRepository sucursalRepository,
-                             ConfiguradorModulosService configuradorModulosService) {
+                             ConfiguradorModulosService configuradorModulosService,
+                             ValidadorModuloAspect validadorModuloAspect) {
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
         this.configuradorModulosService = configuradorModulosService;
+        this.validadorModuloAspect = validadorModuloAspect;
     }
 
     @PostMapping("/onboarding")
@@ -48,6 +51,7 @@ public class EmpresaController {
         nuevaEmpresa.setCuit(nuevaEmpresa.getCuit().trim());
         configuradorModulosService.autoconfigurarModulos(nuevaEmpresa);
         Empresa guardada = empresaRepository.save(nuevaEmpresa);
+        validadorModuloAspect.invalidarCache(guardada.getId());
 
         // Crear Casa Central por defecto para habilitar operación inmediata en ventas/compras/RRHH
         sucursalRepository.save(Sucursal.builder()

@@ -467,13 +467,16 @@ CAE N°: 74519827364510</textarea>
         <!-- 8. COMPRAS Y PROVEEDORES -->
         <section id="vista-compras" class="vista-section">
             <div class="card">
-                <div class="card-header">
-                    <h4>🚚 Gestión de Proveedores, Órdenes de Compra y Recepción (M13 - M17)</h4>
-                    <p class="text-muted">Al registrar la recepción conforme, <code>MercaderiaRecibidaEvent</code> actualiza el costo, suma stock, genera asiento en Libro Diario y encola evento Outbox.</p>
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>🚚 Gestión de Proveedores, Órdenes de Compra y Recepción (M13 - M17)</h4>
+                        <p class="text-muted">Al registrar la recepción conforme, <code>MercaderiaRecibidaEvent</code> actualiza el costo, suma stock, genera asiento en Libro Diario y encola evento Outbox.</p>
+                    </div>
+                    <button class="btn-primary" onclick="ejecutarReposicionIA()">+ Generar OC Reposición</button>
                 </div>
                 <table class="erp-table">
                     <thead>
-                    <tr><th>Orden #</th><th>Proveedor</th><th>CUIT</th><th>Estado</th><th>Total Estimado</th></tr>
+                    <tr><th>Orden #</th><th>Proveedor</th><th>CUIT</th><th>Estado</th><th>Total Estimado</th><th>Acción</th></tr>
                     </thead>
                     <tbody id="tablaCompras"></tbody>
                 </table>
@@ -523,6 +526,10 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
                         <button class="btn-primary" onclick="ejecutarConciliacionBancaria()">⚡ Conciliar Automáticamente</button>
                     </div>
                     <div id="resultadoConciliacion" style="margin-top:0.85rem;"></div>
+                    <table class="erp-table" style="margin-top:0.85rem;">
+                        <thead><tr><th>Ref.</th><th>Concepto</th><th>Monto</th><th>Banco</th></tr></thead>
+                        <tbody id="tablaTesoreria"></tbody>
+                    </table>
                 </div>
             </div>
 
@@ -581,7 +588,7 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
                 </div>
                 <table class="erp-table">
                     <thead>
-                    <tr><th>Orden #</th><th>Fórmula BOM</th><th>Planificado</th><th>Aprobado Calidad</th><th>Costo Lote</th><th>Estado</th></tr>
+                    <tr><th>Orden #</th><th>Fórmula BOM</th><th>Planificado</th><th>Aprobado Calidad</th><th>Costo Lote</th><th>Estado</th><th>Acción</th></tr>
                     </thead>
                     <tbody id="tablaProduccion"></tbody>
                 </table>
@@ -667,8 +674,31 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
             </div>
         </section>
 
-        <!-- 13. SEGURIDAD JWT, 2FA TOTP & AUDITORÍA HASH-CHAIN -->
+        <!-- 13. SEGURIDAD JWT, 2FA TOTP, ESCUDO WAF ANTI-FRAUDE & AUDITORÍA HASH-CHAIN -->
         <section id="vista-seguridad" class="vista-section">
+            <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>🛡️ Escudo Perimetral WAF, Anti-Fraude, Anti-Malware & Anti-Espías</h4>
+                        <p class="text-muted">Protección activa contra SQL Injection, XSS, Malware/Ejecutables, SSRF, DDoS (Rate Limit), Fuerza Bruta y Fraude Contable.</p>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-secondary" onclick="probarEscudoWafEnVivo()">🧪 Probar Bloqueo WAF</button>
+                        <button class="btn-primary" onclick="cargarEstadoEscudoSeguridad()">🔄 Actualizar Escudo</button>
+                    </div>
+                </div>
+                <div id="escudoSeguridadResumen" class="kpi-grid" style="margin-bottom:1rem;"></div>
+                <div class="ia-input-row" style="margin-bottom:0.85rem;">
+                    <input type="text" id="cuitValidarInput" value="30-71548921-4" placeholder="CUIT/CUIL para validar dígito Módulo 11">
+                    <button class="btn-secondary" onclick="validarCuitAntiFraude()">🔍 Validar CUIT (Módulo 11)</button>
+                </div>
+                <div id="cuitValidarResultado" style="margin-bottom:0.85rem;"></div>
+                <table class="erp-table">
+                    <thead><tr><th>Fecha</th><th>Severidad</th><th>Evento / Amenaza</th><th>Origen</th><th>Detalle</th></tr></thead>
+                    <tbody id="tablaAmenazasSeguridad"></tbody>
+                </table>
+            </div>
+
             <div class="grid-2-cols">
                 <div class="card">
                     <div class="card-header">

@@ -1,6 +1,7 @@
 package com.godoytomas.mierp.modules.finance;
 
 import com.godoytomas.mierp.core.audit.Auditable;
+import com.godoytomas.mierp.core.security.AntiFraudeService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -32,6 +33,7 @@ public class FinanzasController {
     private final CotizacionMonedaRepository cotizacionRepository;
     private final EmpresaRepository empresaRepository;
     private final SucursalRepository sucursalRepository;
+    private final AntiFraudeService antiFraudeService;
 
     public FinanzasController(ContabilidadService contabilidadService,
                               ConciliacionBancariaService conciliacionService,
@@ -40,7 +42,8 @@ public class FinanzasController {
                               MovimientoTesoreriaRepository tesoreriaRepository,
                               CotizacionMonedaRepository cotizacionRepository,
                               EmpresaRepository empresaRepository,
-                              SucursalRepository sucursalRepository) {
+                              SucursalRepository sucursalRepository,
+                              AntiFraudeService antiFraudeService) {
         this.contabilidadService = contabilidadService;
         this.conciliacionService = conciliacionService;
         this.asientoRepository = asientoRepository;
@@ -49,6 +52,7 @@ public class FinanzasController {
         this.cotizacionRepository = cotizacionRepository;
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
+        this.antiFraudeService = antiFraudeService;
     }
 
     @GetMapping("/plan-cuentas")
@@ -109,6 +113,17 @@ public class FinanzasController {
     public ResponseEntity<MovimientoTesoreria> registrarCobroOPago(
             @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestBody MovimientoTesoreria movimiento) {
+        antiFraudeService.validarMontoOperacion(empresaId, "TESORERIA_" + movimiento.getTipoFlujo(), movimiento.getMonto());
+        if (movimiento.getReferenciaExterna() != null && !movimiento.getReferenciaExterna().isBlank()) {
+            String refNorm = movimiento.getReferenciaExterna().trim();
+            boolean duplicado = tesoreriaRepository.findByEmpresaIdOrderByFechaMovimientoDesc(empresaId).stream()
+                    .anyMatch(m -> refNorm.equalsIgnoreCase(m.getReferenciaExterna()));
+            if (duplicado) {
+                throw new IllegalStateException("Escudo Anti-Fraude: Ya existe un movimiento de tesorería con la referencia externa '" + refNorm + "'.");
+            }
+            movimiento.setReferenciaExterna(refNorm);
+        }
+
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
         movimiento.setEmpresa(empresa);

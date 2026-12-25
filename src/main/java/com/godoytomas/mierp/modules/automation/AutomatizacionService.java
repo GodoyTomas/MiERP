@@ -1,6 +1,7 @@
 package com.godoytomas.mierp.modules.automation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.godoytomas.mierp.core.security.AntiFraudeService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.modules.inventory.Producto;
@@ -36,17 +37,20 @@ public class AutomatizacionService {
     private final EventoOutboxRepository outboxRepository;
     private final ProductoRepository productoRepository;
     private final ObjectMapper objectMapper;
+    private final AntiFraudeService antiFraudeService;
 
     public AutomatizacionService(ReglaWorkflowRepository workflowRepository,
                                  WebhookSubscripcionRepository webhookRepository,
                                  EventoOutboxRepository outboxRepository,
                                  ProductoRepository productoRepository,
-                                 ObjectMapper objectMapper) {
+                                 ObjectMapper objectMapper,
+                                 AntiFraudeService antiFraudeService) {
         this.workflowRepository = workflowRepository;
         this.webhookRepository = webhookRepository;
         this.outboxRepository = outboxRepository;
         this.productoRepository = productoRepository;
         this.objectMapper = objectMapper;
+        this.antiFraudeService = antiFraudeService;
     }
 
     @EventListener
@@ -148,6 +152,7 @@ public class AutomatizacionService {
             StringBuilder log = new StringBuilder();
             for (WebhookSubscripcion wh : destinos) {
                 try {
+                    antiFraudeService.validarUrlWebhookSegura(empresaId, wh.getUrlDestino());
                     String firma = firmarHmac(evento.getPayloadJson(), wh.getSecretoHmac());
                     HttpRequest req = HttpRequest.newBuilder()
                             .uri(URI.create(wh.getUrlDestino()))

@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.sales;
 
+import com.godoytomas.mierp.core.security.AntiFraudeService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -29,19 +30,22 @@ public class FacturacionService {
     private final SucursalRepository sucursalRepository;
     private final ProductoRepository productoRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AntiFraudeService antiFraudeService;
 
     public FacturacionService(ComprobanteVentaRepository comprobanteRepository,
                               ClienteRepository clienteRepository,
                               EmpresaRepository empresaRepository,
                               SucursalRepository sucursalRepository,
                               ProductoRepository productoRepository,
-                              ApplicationEventPublisher eventPublisher) {
+                              ApplicationEventPublisher eventPublisher,
+                              AntiFraudeService antiFraudeService) {
         this.comprobanteRepository = comprobanteRepository;
         this.clienteRepository = clienteRepository;
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
         this.productoRepository = productoRepository;
         this.eventPublisher = eventPublisher;
+        this.antiFraudeService = antiFraudeService;
     }
 
     @Transactional
@@ -137,6 +141,11 @@ public class FacturacionService {
         comprobante.setSubtotalNeto(netoAcumulado);
         comprobante.setTotalIva(ivaAcumulado);
         comprobante.setTotalFinal(netoAcumulado.add(ivaAcumulado));
+
+        // 1.5 Escudo Anti-Fraude: validar monto razonable y evitar doble facturación por replay en 20s
+        antiFraudeService.validarMontoOperacion(empresaId, "COMPROBANTE_" + comprobante.getTipo(), comprobante.getTotalFinal());
+        antiFraudeService.verificarNoDuplicadoReciente(empresaId,
+                "VENTA|" + comprobante.getTipo() + "|" + cliente.getId() + "|" + comprobante.getTotalFinal());
 
         // 2. Módulo 8: Actualizar Cuenta Corriente y verificar límite de crédito si está activo
         if (enCuentaCorriente && empresa.getModulosActivos().contains(CodigoModulo.M08_CLIENTES_CTA_CTE)) {

@@ -6,6 +6,7 @@ import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
 import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.core.tenant.RequiereModulo;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,19 +28,22 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final TotpMfaService totpMfaService;
+    private final SecurityThreatMonitorService threatMonitorService;
 
     public AuthController(UsuarioRepository usuarioRepository,
                           RolRepository rolRepository,
                           EmpresaRepository empresaRepository,
                           PasswordEncoder passwordEncoder,
                           JwtTokenService jwtTokenService,
-                          TotpMfaService totpMfaService) {
+                          TotpMfaService totpMfaService,
+                          SecurityThreatMonitorService threatMonitorService) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.empresaRepository = empresaRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.totpMfaService = totpMfaService;
+        this.threatMonitorService = threatMonitorService;
     }
 
     @PostMapping("/register")
@@ -47,8 +51,11 @@ public class AuthController {
     public ResponseEntity<Map<String, Object>> registrarUsuario(
             @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestBody RegisterRequest req) {
-        if (req.getEmail() == null || req.getEmail().isBlank() || req.getPassword() == null || req.getPassword().length() < 6) {
-            throw new IllegalArgumentException("Email válido y contraseña de al menos 6 caracteres son obligatorios.");
+        if (req.getEmail() == null || !req.getEmail().contains("@") || req.getPassword() == null || req.getPassword().length() < 8) {
+            throw new IllegalArgumentException("Email válido y contraseña segura (mínimo 8 caracteres) son obligatorios.");
+        }
+        if (!req.getPassword().matches(".*[A-Z].*") || !req.getPassword().matches(".*[0-9].*")) {
+            throw new IllegalArgumentException("Política de seguridad: la contraseña debe incluir al menos una mayúscula y un número.");
         }
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
@@ -97,26 +104,36 @@ public class AuthController {
     @Auditable(modulo = "M03_USUARIOS_PERMISOS", accion = "LOGIN_JWT")
     public ResponseEntity<Map<String, Object>> login(
             @RequestHeader(value = "X-Empresa-Id", required = false) Long empresaId,
-            @RequestBody LoginRequest req) {
+            @RequestBody LoginRequest req,
+            HttpServletRequest httpRequest) {
         if (req.getEmail() == null || req.getPassword() == null) {
             throw new IllegalArgumentException("Email y contraseña obligatorios.");
         }
         String emailNorm = req.getEmail().trim().toLowerCase();
-        Usuario usuario = (empresaId != null)
-                ? usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailNorm)
-                        .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas."))
-                : usuarioRepository.findByEmail(emailNorm)
-                        .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas."));
+        String ip = httpRequest != null ? httpRequest.getRemoteAddr() : "LOCAL";
+        String lockKey = emailNorm + "|" + ip;
 
-        if (!usuario.isActivo() || !passwordEncoder.matches(req.getPassword(), usuario.getPasswordHash())) {
+        if (threatMonitorService.estaBloqueadoPorFuerzaBruta(lockKey)) {
+            throw new IllegalStateException("Cuenta bloqueada temporalmente (5 min) por múltiples intentos fallidos de acceso.");
+        }
+
+        Usuario usuario = (empresaId != null)
+                ? usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailNorm).orElse(null)
+                : usuarioRepository.findByEmail(emailNorm).orElse(null);
+
+        if (usuario == null || !usuario.isActivo() || !passwordEncoder.matches(req.getPassword(), usuario.getPasswordHash())) {
+            threatMonitorService.registrarLoginFallido(lockKey, ip);
             throw new IllegalArgumentException("Credenciales inválidas.");
         }
 
         if (usuario.isMfaHabilitado()) {
             if (req.getCodigoTotp() == null || !totpMfaService.verificarCodigo(usuario.getMfaSecret(), req.getCodigoTotp())) {
+                threatMonitorService.registrarLoginFallido(lockKey, ip);
                 throw new IllegalStateException("Se requiere un código 2FA (TOTP) válido de 6 dígitos.");
             }
         }
+
+        threatMonitorService.limpiarLoginFallido(lockKey);
 
         List<String> rolesNombres = usuario.getRoles().stream().map(Rol::getNombre).toList();
         String token = jwtTokenService.generarToken(usuario, rolesNombres);

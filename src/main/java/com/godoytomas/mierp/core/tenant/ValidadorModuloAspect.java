@@ -13,15 +13,25 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Aspect
 @Component
 public class ValidadorModuloAspect {
 
+    private static final long CACHE_TTL_MS = 60_000L;
+
     private final EmpresaRepository empresaRepository;
+    private final ConcurrentHashMap<Long, CachedTenantModules> cache = new ConcurrentHashMap<>();
 
     public ValidadorModuloAspect(EmpresaRepository empresaRepository) {
         this.empresaRepository = empresaRepository;
+    }
+
+    public void invalidarCache(Long empresaId) {
+        if (empresaId != null) {
+            cache.remove(empresaId);
+        }
     }
 
     @Before("@within(com.godoytomas.mierp.core.tenant.RequiereModulo) || @annotation(com.godoytomas.mierp.core.tenant.RequiereModulo)")
@@ -29,7 +39,7 @@ public class ValidadorModuloAspect {
         MethodSignature signature = (MethodSignature) joinPoint.getSignature();
         Method method = signature.getMethod();
 
-        // 1. Recolectar TANTO el módulo requerido a nivel clase COMO a nivel método (si ambos existen, ambos son obligatorios)
+        // 1. Recolectar TANTO el módulo requerido a nivel clase COMO a nivel método
         Set<CodigoModulo> modulosRequeridos = new LinkedHashSet<>();
         RequiereModulo reqClase = joinPoint.getTarget().getClass().getAnnotation(RequiereModulo.class);
         if (reqClase != null) {
@@ -44,7 +54,7 @@ public class ValidadorModuloAspect {
             return;
         }
 
-        // 2. Resolver Tenant desde JWT (TenantContext) y validar consistencia con X-Empresa-Id si ambos vienen presentes
+        // 2. Resolver Tenant desde JWT (TenantContext) y validar consistencia con X-Empresa-Id
         Long jwtEmpresaId = TenantContext.getEmpresaId();
         Long headerEmpresaId = null;
 
@@ -75,18 +85,34 @@ public class ValidadorModuloAspect {
             throw new IllegalArgumentException("La cabecera obligatoria X-Empresa-Id (o token JWT) no fue enviada.");
         }
 
-        Empresa empresa = empresaRepository.findById(empresaIdFinal)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada con ID: " + empresaIdFinal));
+        CachedTenantModules tenant = obtenerModulosConCache(empresaIdFinal);
 
         // 3. Validar que la empresa tenga TODOS los módulos requeridos habilitados
-        Set<CodigoModulo> modulosActivos = empresa.getModulosActivos();
         for (CodigoModulo moduloRequerido : modulosRequeridos) {
-            if (modulosActivos == null || !modulosActivos.contains(moduloRequerido)) {
+            if (tenant.modulos == null || !tenant.modulos.contains(moduloRequerido)) {
                 throw new ModuloNoHabilitadoException(
                         "Acceso denegado: El módulo [" + moduloRequerido.name() + "] no está habilitado para la empresa "
-                                + empresa.getRazonSocial()
+                                + tenant.razonSocial
                 );
             }
         }
     }
+
+    private CachedTenantModules obtenerModulosConCache(Long empresaId) {
+        long now = System.currentTimeMillis();
+        CachedTenantModules cached = cache.get(empresaId);
+        if (cached != null && cached.expiresAt > now) {
+            return cached;
+        }
+        Empresa empresa = empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada con ID: " + empresaId));
+        Set<CodigoModulo> copia = empresa.getModulosActivos() != null
+                ? Set.copyOf(empresa.getModulosActivos())
+                : Set.of();
+        CachedTenantModules nuevo = new CachedTenantModules(empresa.getRazonSocial(), copia, now + CACHE_TTL_MS);
+        cache.put(empresaId, nuevo);
+        return nuevo;
+    }
+
+    private record CachedTenantModules(String razonSocial, Set<CodigoModulo> modulos, long expiresAt) {}
 }

@@ -56,6 +56,13 @@ public class GlobalExceptionHandler {
                 "Conflicto de integridad en la base de datos (registro duplicado o referencia faltante).");
     }
 
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
+        // Nunca exponer trazas internas ni detalles SQL al cliente (prevención de fuga de información)
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "ERROR_INTERNO",
+                "No se pudo completar la operación solicitada. Revisá los datos e intentá nuevamente.");
+    }
+
     private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String codigo, String mensaje) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", LocalDateTime.now());

@@ -1,6 +1,7 @@
 package com.godoytomas.mierp.modules.automation;
 
 import com.godoytomas.mierp.core.audit.Auditable;
+import com.godoytomas.mierp.core.security.AntiFraudeService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -23,17 +24,20 @@ public class AutomatizacionController {
     private final EventoOutboxRepository outboxRepository;
     private final AutomatizacionService automatizacionService;
     private final EmpresaRepository empresaRepository;
+    private final AntiFraudeService antiFraudeService;
 
     public AutomatizacionController(ReglaWorkflowRepository workflowRepository,
                                     WebhookSubscripcionRepository webhookRepository,
                                     EventoOutboxRepository outboxRepository,
                                     AutomatizacionService automatizacionService,
-                                    EmpresaRepository empresaRepository) {
+                                    EmpresaRepository empresaRepository,
+                                    AntiFraudeService antiFraudeService) {
         this.workflowRepository = workflowRepository;
         this.webhookRepository = webhookRepository;
         this.outboxRepository = outboxRepository;
         this.automatizacionService = automatizacionService;
         this.empresaRepository = empresaRepository;
+        this.antiFraudeService = antiFraudeService;
     }
 
     @GetMapping("/workflows")
@@ -75,9 +79,8 @@ public class AutomatizacionController {
             @RequestBody WebhookSubscripcion webhook) {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
-        if (webhook.getUrlDestino() == null || webhook.getUrlDestino().isBlank()) {
-            throw new IllegalArgumentException("La URL de destino del webhook es obligatoria.");
-        }
+        // Escudo Anti-SSRF: impide URLs hacia localhost, LAN interna o metadata cloud
+        antiFraudeService.validarUrlWebhookSegura(empresaId, webhook.getUrlDestino());
         webhook.setEmpresa(empresa);
         if (webhook.getNombreIntegracion() == null || webhook.getNombreIntegracion().isBlank()) {
             webhook.setNombreIntegracion("Integración Externa");

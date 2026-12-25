@@ -121,7 +121,9 @@ let produccionLista = [];
 let workflowsLista = [];
 let auditoriaLista = [];
 let cotizacionesLista = [];
+let tesoreriaLista = [];
 let posCarrito = [];
+let vistasCargadas = new Set();
 
 const DEMO_PRODUCTOS = [
     { id: 1, sku: "INF-001", codigoBarras: "7790001000012", nombre: "Servidor Rack Empresarial 32GB", costoReposicion: 1450000, precioVentaBase: 2100000, alicuotaIva: 21 },
@@ -298,6 +300,7 @@ async function cambiarEmpresaActiva() {
     const idSeleccionado = Number(document.getElementById("tenantSelect").value);
     empresaActual = empresasDisponibles.find(e => e.id === idSeleccionado);
     posCarrito = [];
+    vistasCargadas.clear();
     // Evitar conflicto de JWT de otra empresa al cambiar de Tenant en el selector
     if (jwtToken && jwtEmpresaId && empresaActual && jwtEmpresaId !== empresaActual.id) {
         cerrarSesionJwt(true);
@@ -307,6 +310,7 @@ async function cambiarEmpresaActiva() {
 
 async function actualizarInterfazSegunTenant() {
     if (!empresaActual) return;
+    vistasCargadas.clear();
     document.getElementById("infoFiscalTenant").textContent =
         `CUIT: ${empresaActual.cuit} | ${empresaActual.condicionIva} | ${empresaActual.tamano}`;
 
@@ -332,24 +336,26 @@ async function actualizarInterfazSegunTenant() {
         }
     });
 
-    // Si la vista actualmente abierta quedó bloqueada al cambiar de empresa, volver al Dashboard
+    // Determinar vista activa (si quedó bloqueada al cambiar de empresa, volver al Dashboard)
+    let vistaActualNombre = "dashboard";
     const vistaActiva = document.querySelector(".vista-section.active");
     if (vistaActiva) {
         const viewName = vistaActiva.id.replace("vista-", "");
         const navActual = document.querySelector(`.nav-item[data-view="${viewName}"]`);
         if (navActual && navActual.classList.contains("locked")) {
             mostrarVista("dashboard");
+        } else {
+            vistaActualNombre = viewName;
         }
     }
 
     renderizarMatriz66Modulos(modulosSet);
-    await Promise.all([
-        cargarDatosDashboard(),
-        cargarDatosOperativosDesdeBackend()
-    ]);
+    // Carga ultra-rápida: primero el Dashboard (1 request) y solo la vista actualmente abierta
+    await cargarDatosDashboard();
+    if (vistaActualNombre !== "dashboard") {
+        await cargarDatosParaVista(vistaActualNombre, true);
+    }
     renderizarTablasOperativas();
-    renderizarCatalogoPos();
-    renderizarCarritoPos();
     actualizarIndicadorPosOffline();
 }
 
@@ -365,77 +371,114 @@ function renderizarMatriz66Modulos(modulosSet) {
     });
 }
 
-async function cargarDatosOperativosDesdeBackend() {
+async function cargarDatosParaVista(vista, forzar = false) {
     if (!modoBackendConectado || !empresaActual || !empresaActual.id) {
         if (productosLista.length === 0) cargarRespaldosDemo();
         return;
     }
+    if (!forzar && vistasCargadas.has(vista)) {
+        return;
+    }
     const headers = headersTenant();
 
-    if (tieneModulo("M18_INVENTARIO_STOCK")) {
-        try { const r = await fetch("/api/inventario/productos", { headers }); if (r.ok) productosLista = await r.json(); } catch (_) {}
-    } else productosLista = [];
-
-    if (tieneModulo("M06_VENTAS")) {
-        try { const r = await fetch("/api/ventas/comprobantes", { headers }); if (r.ok) ventasLista = (await r.json()).map(mapearComprobanteBackend); } catch (_) {}
-    } else ventasLista = [];
-
-    if (tieneModulo("M13_COMPRAS")) {
-        try {
-            const r = await fetch("/api/compras/ordenes", { headers });
-            if (r.ok) comprasLista = (await r.json()).map(o => ({
-                numeroOrden: o.numeroOrden || `OC-${o.id}`,
-                proveedor: o.proveedor ? o.proveedor.razonSocial : "Proveedor",
-                cuit: o.proveedor ? o.proveedor.cuit : "--",
-                estado: o.estado || "APROBADA",
-                totalEstimado: Number(o.totalEstimado || 0)
-            }));
-        } catch (_) {}
-    } else comprasLista = [];
-
-    if (tieneModulo("M26_CONTABILIDAD_GENERAL")) {
-        try {
-            const r = await fetch("/api/finanzas/libro-diario", { headers });
-            if (r.ok) asientosLista = (await r.json()).map(a => ({
-                fecha: a.fechaContable || "", concepto: a.concepto || "", origen: a.comprobanteOrigen || "MANUAL",
-                debe: Number(a.totalDebe || 0), haber: Number(a.totalHaber || 0)
-            }));
-        } catch (_) {}
-    } else asientosLista = [];
-
-    if (tieneModulo("M27_TESORERIA")) {
-        try {
-            const r = await fetch("/api/finanzas/cotizaciones", { headers });
-            if (r.ok) {
-                cotizacionesLista = await r.json();
-                const usd = cotizacionesLista.find(c => c.monedaOrigen === "USD");
-                if (usd) cotizacionUsdVenta = Number(usd.valorVenta || 1160);
-            }
-        } catch (_) {}
+    if (vista === "inventario" || vista === "pos") {
+        if (tieneModulo("M18_INVENTARIO_STOCK")) {
+            try { const r = await fetch("/api/inventario/productos", { headers }); if (r.ok) productosLista = await r.json(); } catch (_) {}
+        }
+        if (vista === "pos" && tieneModulo("M27_TESORERIA")) {
+            try {
+                const r = await fetch("/api/finanzas/cotizaciones", { headers });
+                if (r.ok) {
+                    cotizacionesLista = await r.json();
+                    const usd = cotizacionesLista.find(c => c.monedaOrigen === "USD");
+                    if (usd) cotizacionUsdVenta = Number(usd.valorVenta || 1160);
+                }
+            } catch (_) {}
+        }
+    } else if (vista === "ventas") {
+        if (tieneModulo("M06_VENTAS")) {
+            try { const r = await fetch("/api/ventas/comprobantes", { headers }); if (r.ok) ventasLista = (await r.json()).map(mapearComprobanteBackend); } catch (_) {}
+        }
+    } else if (vista === "compras") {
+        if (tieneModulo("M13_COMPRAS")) {
+            try {
+                const r = await fetch("/api/compras/ordenes", { headers });
+                if (r.ok) comprasLista = (await r.json()).map(o => ({
+                    id: o.id,
+                    numeroOrden: o.numeroOrden || `OC-${o.id}`,
+                    proveedor: o.proveedor ? o.proveedor.razonSocial : "Proveedor",
+                    cuit: o.proveedor ? o.proveedor.cuit : "--",
+                    estado: o.estado || "APROBADA",
+                    totalEstimado: Number(o.totalEstimado || 0)
+                }));
+            } catch (_) {}
+        }
+    } else if (vista === "finanzas") {
+        if (tieneModulo("M26_CONTABILIDAD_GENERAL")) {
+            try {
+                const r = await fetch("/api/finanzas/libro-diario", { headers });
+                if (r.ok) asientosLista = (await r.json()).map(a => ({
+                    fecha: a.fechaContable || "", concepto: a.concepto || "", origen: a.comprobanteOrigen || "MANUAL",
+                    debe: Number(a.totalDebe || 0), haber: Number(a.totalHaber || 0)
+                }));
+            } catch (_) {}
+        }
+        if (tieneModulo("M27_TESORERIA")) {
+            try {
+                const [rc, rt] = await Promise.all([
+                    fetch("/api/finanzas/cotizaciones", { headers }),
+                    fetch("/api/finanzas/tesoreria/movimientos", { headers })
+                ]);
+                if (rc.ok) {
+                    cotizacionesLista = await rc.json();
+                    const usd = cotizacionesLista.find(c => c.monedaOrigen === "USD");
+                    if (usd) cotizacionUsdVenta = Number(usd.valorVenta || 1160);
+                }
+                if (rt.ok) tesoreriaLista = await rt.json();
+            } catch (_) {}
+        }
+    } else if (vista === "rrhh") {
+        if (tieneModulo("M35_LIQUIDACION_SUELDOS")) {
+            try { const r = await fetch("/api/rrhh/liquidaciones", { headers }); if (r.ok) recibosLista = (await r.json()).map(mapearLiquidacionBackend); } catch (_) {}
+        }
+    } else if (vista === "produccion") {
+        if (tieneModulo("M40_GESTION_PRODUCCION")) {
+            try {
+                const r = await fetch("/api/produccion/ordenes", { headers });
+                if (r.ok) produccionLista = (await r.json()).map(op => ({
+                    id: op.id,
+                    numeroOrden: op.numeroOrden || `OP-${op.id}`, formula: op.formula ? op.formula.nombreFormula : "Fórmula BOM",
+                    planificado: Number(op.cantidadPlanificada || 0), aprobado: Number(op.cantidadAprobadaCalidad || 0),
+                    rechazado: Number(op.cantidadRechazadaCalidad || 0), costo: Number(op.costoTotalFabricacion || 0), estado: op.estado || "EN_PROCESO"
+                }));
+            } catch (_) {}
+        }
+    } else if (vista === "automatizacion") {
+        if (tieneModulo("M53_AUTOMATIZACION_PROCESOS")) {
+            try { const r = await fetch("/api/automatizacion/workflows", { headers }); if (r.ok) workflowsLista = await r.json(); } catch (_) {}
+        }
+    } else if (vista === "seguridad") {
+        if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
+            try { const r = await fetch("/api/auditoria/registros", { headers }); if (r.ok) auditoriaLista = await r.json(); } catch (_) {}
+            await cargarEstadoEscudoSeguridad();
+        }
     }
 
-    if (tieneModulo("M35_LIQUIDACION_SUELDOS")) {
-        try { const r = await fetch("/api/rrhh/liquidaciones", { headers }); if (r.ok) recibosLista = (await r.json()).map(mapearLiquidacionBackend); } catch (_) {}
-    } else recibosLista = [];
+    vistasCargadas.add(vista);
+    renderizarTablasOperativas();
+    if (vista === "pos") {
+        renderizarCatalogoPos();
+        renderizarCarritoPos();
+    }
+}
 
-    if (tieneModulo("M40_GESTION_PRODUCCION")) {
-        try {
-            const r = await fetch("/api/produccion/ordenes", { headers });
-            if (r.ok) produccionLista = (await r.json()).map(op => ({
-                numeroOrden: op.numeroOrden || `OP-${op.id}`, formula: op.formula ? op.formula.nombreFormula : "Fórmula BOM",
-                planificado: Number(op.cantidadPlanificada || 0), aprobado: Number(op.cantidadAprobadaCalidad || 0),
-                rechazado: Number(op.cantidadRechazadaCalidad || 0), costo: Number(op.costoTotalFabricacion || 0), estado: op.estado || "EN_PROCESO"
-            }));
-        } catch (_) {}
-    } else produccionLista = [];
-
-    if (tieneModulo("M53_AUTOMATIZACION_PROCESOS")) {
-        try { const r = await fetch("/api/automatizacion/workflows", { headers }); if (r.ok) workflowsLista = await r.json(); } catch (_) {}
-    } else workflowsLista = [];
-
-    if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
-        try { const r = await fetch("/api/auditoria/registros", { headers }); if (r.ok) auditoriaLista = await r.json(); } catch (_) {}
-    } else auditoriaLista = [];
+async function cargarDatosOperativosDesdeBackend() {
+    vistasCargadas.clear();
+    const vistaActiva = document.querySelector(".vista-section.active");
+    const viewName = vistaActiva ? vistaActiva.id.replace("vista-", "") : "dashboard";
+    if (viewName !== "dashboard") {
+        await cargarDatosParaVista(viewName, true);
+    }
 }
 
 function mapearComprobanteBackend(c) {
@@ -568,6 +611,11 @@ function mostrarVista(nombreVista, evt) {
     if (meta) {
         document.getElementById("vistaTitulo").textContent = meta[0];
         document.getElementById("vistaSubtitulo").textContent = meta[1];
+    }
+    if (nombreVista === "dashboard") {
+        cargarDatosDashboard();
+    } else {
+        cargarDatosParaVista(nombreVista);
     }
     return false;
 }
@@ -1154,6 +1202,7 @@ async function ejecutarConciliacionBancaria() {
             if (resp.ok) {
                 document.getElementById("resultadoConciliacion").innerHTML =
                     `<span class="pill-success">Conciliados: ${r.totalConciliados}/${r.totalLineasExtracto}</span> <small class="text-muted">Sin match ERP: ${r.pendientesEnBancoSinErp} | Pendientes ERP: ${r.pendientesEnErpSinBanco}</small>`;
+                await cargarDatosParaVista("finanzas", true);
             } else {
                 document.getElementById("resultadoConciliacion").innerHTML = `<span class="pill-danger">${escapeHtml(r.message || resp.statusText)}</span>`;
             }
@@ -1423,6 +1472,98 @@ async function verificarCadenaAuditoria() {
     box.innerHTML = `<span class="pill-success">Cadena SHA-256 íntegra (Modo Demo: ${auditoriaLista.length} bloques verificados sin alteraciones).</span>`;
 }
 
+async function cargarEstadoEscudoSeguridad() {
+    const box = document.getElementById("escudoSeguridadResumen");
+    const tbody = document.getElementById("tablaAmenazasSeguridad");
+    if (!box || !tbody || !modoBackendConectado) return;
+    try {
+        const resp = await fetch("/api/seguridad/estado-escudo", { headers: headersTenant() });
+        if (!resp.ok) return;
+        const d = await resp.json();
+        box.innerHTML = `
+            <div class="kpi-card"><span class="kpi-label">Estado del Escudo</span><h3 class="text-success">ACTIVO</h3><small class="kpi-sub">${escapeHtml(d.nivelProteccion)}</small></div>
+            <div class="kpi-card"><span class="kpi-label">Ataques WAF Bloqueados</span><h3 class="text-accent">${d.ataquesWafBloqueados}</h3><small class="kpi-sub">SQLi / XSS / Malware / SSRF</small></div>
+            <div class="kpi-card"><span class="kpi-label">Fraudes / Replays Bloqueados</span><h3 class="text-warning">${d.alertasFraudeBloqueadas}</h3><small class="kpi-sub">Doble cobro / Montos anómalos</small></div>
+            <div class="kpi-card"><span class="kpi-label">Fuerza Bruta / Rate Limit</span><h3>${d.bloqueosFuerzaBruta + d.bloqueosRateLimit}</h3><small class="kpi-sub">Bloqueos activos: ${d.cuentasBloqueadasActualmente}</small></div>
+        `;
+        const evs = d.eventosRecientes || [];
+        tbody.innerHTML = evs.length
+            ? evs.slice(0, 8).map(e => `<tr><td>${escapeHtml(String(e.fechaHora || "").replace("T", " ").slice(0, 19))}</td><td><span class="${e.severidad === "CRITICA" ? "pill-danger" : "pill-warning"}">${escapeHtml(e.severidad)}</span></td><td><code>${escapeHtml(e.tipo)}</code></td><td>${escapeHtml(e.origen)}</td><td>${escapeHtml(e.detalle)}</td></tr>`).join("")
+            : `<tr><td colspan="5" class="text-success">Sin ataques ni intentos de fraude detectados. Todos los escudos operativos.</td></tr>`;
+    } catch (_) {}
+}
+
+async function validarCuitAntiFraude() {
+    const cuit = document.getElementById("cuitValidarInput").value.trim();
+    const out = document.getElementById("cuitValidarResultado");
+    if (!modoBackendConectado) return;
+    try {
+        const resp = await fetch(`/api/seguridad/validar-cuit?cuit=${encodeURIComponent(cuit)}`, { headers: headersTenant() });
+        const d = await resp.json().catch(() => ({}));
+        out.innerHTML = resp.ok
+            ? `<span class="${d.validoModulo11 ? "pill-success" : "pill-danger"}">${escapeHtml(d.mensaje)}</span>`
+            : `<span class="pill-danger">${escapeHtml(d.message || resp.statusText)}</span>`;
+    } catch (_) {}
+}
+
+async function probarEscudoWafEnVivo() {
+    if (!modoBackendConectado) return;
+    const resp = await fetch("/api/ia/consultar", {
+        method: "POST",
+        headers: headersTenant(true),
+        body: JSON.stringify({ pregunta: "<script>alert(document.cookie)</script> UNION SELECT * FROM usuarios" })
+    });
+    const d = await resp.json().catch(() => ({}));
+    alert(`🛡️ PRUEBA WAF EN VIVO\nHTTP ${resp.status} (${d.error || "BLOCKED"}):\n${d.message || "Ataque bloqueado"}`);
+    await cargarEstadoEscudoSeguridad();
+}
+
+async function emitirNotaCreditoDesdeTabla(comprobanteId) {
+    if (!modoBackendConectado || !comprobanteId) return;
+    if (!confirm("¿Emitir Nota de Crédito ARCA asociada a este comprobante (reversión contable automática)?")) return;
+    const resp = await fetch(`/api/ventas/comprobantes/${comprobanteId}/nota-credito`, {
+        method: "POST", headers: headersTenant()
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(`No se pudo emitir la Nota de Crédito: ${d.message || resp.statusText}`);
+        return;
+    }
+    alert(`✅ Nota de Crédito autorizada (CAE: ${d.caeArca}) y revertida en Libro Diario.`);
+    vistasCargadas.delete("finanzas");
+    await Promise.all([cargarDatosDashboard(), cargarDatosParaVista("ventas", true)]);
+}
+
+async function recibirOrdenCompraDesdeTabla(ordenId) {
+    if (!modoBackendConectado || !ordenId) return;
+    const resp = await fetch(`/api/compras/ordenes/${ordenId}/recibir?observaciones=${encodeURIComponent("Recepción conforme verificada en depósito")}`, {
+        method: "POST", headers: headersTenant()
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(`No se pudo recibir la orden: ${d.message || resp.statusText}`);
+        return;
+    }
+    alert(`✅ Orden ${d.numeroOrden} recibida conforme: stock, costo de reposición, deuda y Libro Diario actualizados.`);
+    vistasCargadas.delete("finanzas");
+    vistasCargadas.delete("inventario");
+    await Promise.all([cargarDatosDashboard(), cargarDatosParaVista("compras", true)]);
+}
+
+async function aprobarCalidadProduccion(ordenId, planificado) {
+    if (!modoBackendConectado || !ordenId) return;
+    const resp = await fetch(`/api/produccion/ordenes/${ordenId}/control-calidad?aprobadas=${planificado}&rechazadas=0&dictamen=${encodeURIComponent("Lote aprobado conforme ISO 9001")}`, {
+        method: "POST", headers: headersTenant()
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(`Error en Control de Calidad: ${d.message || resp.statusText}`);
+        return;
+    }
+    alert(`✅ Orden ${d.numeroOrden} cerrada con Control de Calidad aprobado (${planificado} UN).`);
+    await cargarDatosParaVista("produccion", true);
+}
+
 // =========================================================================
 // RENDERIZADO DE TABLAS OPERATIVAS
 // =========================================================================
@@ -1443,7 +1584,10 @@ function renderizarTablasOperativas() {
                 <td>${fmt(v.iva)}</td>
                 <td class="text-success"><strong>${fmt(v.total)}</strong></td>
                 <td><code>${escapeHtml(v.cae)}</code></td>
-                <td><button class="btn-outline-sm" onclick="imprimirFacturaPDF(${idx})">🖨️ PDF + QR</button></td>
+                <td class="btn-row">
+                    <button class="btn-outline-sm" style="width:auto; padding:0.3rem 0.55rem;" onclick="imprimirFacturaPDF(${idx})">🖨️ PDF</button>
+                    ${v.id && v.tipo !== "NOTA_CREDITO" && v.tipo !== "PRESUPUESTO" ? `<button class="btn-outline-sm" style="width:auto; padding:0.3rem 0.55rem;" onclick="emitirNotaCreditoDesdeTabla(${v.id})">↩ NC</button>` : ""}
+                </td>
             </tr>`
         ).join("")
         : `<tr><td colspan="6" class="text-muted">Sin comprobantes emitidos aún.</td></tr>`;
@@ -1469,15 +1613,39 @@ function renderizarTablasOperativas() {
 
     document.getElementById("tablaCompras").innerHTML = comprasLista.length
         ? comprasLista.map(c =>
-            `<tr><td><code>${escapeHtml(c.numeroOrden)}</code></td><td>${escapeHtml(c.proveedor)}</td><td>${escapeHtml(c.cuit)}</td><td><span class="badge-version">${escapeHtml(c.estado)}</span></td><td>${fmt(c.totalEstimado)}</td></tr>`
+            `<tr>
+                <td><code>${escapeHtml(c.numeroOrden)}</code></td>
+                <td>${escapeHtml(c.proveedor)}</td>
+                <td>${escapeHtml(c.cuit)}</td>
+                <td><span class="badge-version">${escapeHtml(c.estado)}</span></td>
+                <td>${fmt(c.totalEstimado)}</td>
+                <td>${c.id && c.estado !== "RECIBIDA_COMPLETA" ? `<button class="btn-outline-sm" onclick="recibirOrdenCompraDesdeTabla(${c.id})">✅ Recibir</button>` : `<span class="pill-success">OK</span>`}</td>
+            </tr>`
         ).join("")
-        : `<tr><td colspan="5" class="text-muted">Sin órdenes de compra registradas.</td></tr>`;
+        : `<tr><td colspan="6" class="text-muted">Sin órdenes de compra registradas.</td></tr>`;
 
     document.getElementById("tablaProduccion").innerHTML = produccionLista.length
         ? produccionLista.map(op =>
-            `<tr><td><code>${escapeHtml(op.numeroOrden)}</code></td><td>${escapeHtml(op.formula)}</td><td>${op.planificado} UN</td><td class="text-success">${op.aprobado} UN (${op.rechazado} Merma)</td><td>${fmt(op.costo)}</td><td>${escapeHtml(op.estado)}</td></tr>`
+            `<tr>
+                <td><code>${escapeHtml(op.numeroOrden)}</code></td>
+                <td>${escapeHtml(op.formula)}</td>
+                <td>${op.planificado} UN</td>
+                <td class="text-success">${op.aprobado} UN (${op.rechazado} Merma)</td>
+                <td>${fmt(op.costo)}</td>
+                <td>${escapeHtml(op.estado)}</td>
+                <td>${op.id && op.estado !== "FINALIZADA" ? `<button class="btn-outline-sm" onclick="aprobarCalidadProduccion(${op.id}, ${op.planificado})">✅ Calidad OK</button>` : `<span class="pill-success">CERRADA</span>`}</td>
+            </tr>`
         ).join("")
-        : `<tr><td colspan="6" class="text-muted">Sin órdenes de producción registradas.</td></tr>`;
+        : `<tr><td colspan="7" class="text-muted">Sin órdenes de producción registradas.</td></tr>`;
+
+    const tesBody = document.getElementById("tablaTesoreria");
+    if (tesBody) {
+        tesBody.innerHTML = tesoreriaLista.length
+            ? tesoreriaLista.slice(0, 6).map(t =>
+                `<tr><td><code>${escapeHtml(t.referenciaExterna || "--")}</code></td><td>${escapeHtml(t.concepto)}</td><td>${fmt(t.monto)}</td><td><span class="${t.conciliadoBanco ? "pill-success" : "pill-warning"}">${t.conciliadoBanco ? "CONCILIADO" : "PENDIENTE"}</span></td></tr>`
+            ).join("")
+            : `<tr><td colspan="4" class="text-muted">Sin movimientos de tesorería cargados.</td></tr>`;
+    }
 
     const cotBox = document.getElementById("cotizacionesResumen");
     if (cotBox) {
