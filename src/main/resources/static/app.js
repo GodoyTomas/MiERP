@@ -70,6 +70,7 @@ const CATALOGO_66_MODULOS = [
 
 const COMMAND_ACTIONS = [
     { titulo: "📊 Ir a Dashboard & BI", tag: "M01", fn: () => mostrarVista("dashboard") },
+    { titulo: "🧠 Evolución 360°, Predicción OLS, Pareto ABC & Gemelo Digital", tag: "M49", fn: () => mostrarVista("analitica") },
     { titulo: "🖥️ Abrir POS Táctil Offline-First", tag: "M10", fn: () => mostrarVista("pos") },
     { titulo: "🤖 Copiloto IA Agéntica, OCR & Cash-Flow", tag: "M52", fn: () => mostrarVista("ia") },
     { titulo: "🧾 Emitir Factura Electrónica ARCA", tag: "M09", fn: () => mostrarVista("ventas") },
@@ -97,6 +98,7 @@ let cotizacionUsdVenta = 1160;
 
 const TITULOS_VISTAS = {
     dashboard: ["Panel Central & Business Intelligence", "Indicadores ejecutivos en tiempo real, radar IA y proyecciones"],
+    analitica: ["Inteligencia Ejecutiva & Evolución 360°", "Health Score, predicción por regresión lineal, Pareto ABC, OKRs y Gemelo Digital"],
     onboarding: ["Onboarding Inteligente de Empresa", "Autoconfiguración dinámica de los 66 módulos según perfil fiscal y operativo"],
     catalogo: ["Matriz de los 66 Submódulos", "Control de acceso en tiempo real mediante @RequiereModulo (Spring AOP)"],
     ia: ["IA Agéntica, OCR Fiscal & Cash-Flow", "Copiloto conectado a herramientas del ERP, escáner de facturas y simulador cambiario"],
@@ -122,6 +124,8 @@ let workflowsLista = [];
 let auditoriaLista = [];
 let cotizacionesLista = [];
 let tesoreriaLista = [];
+let analiticaPanel360 = null;
+let cuboPowerBi = null;
 let posCarrito = [];
 let vistasCargadas = new Set();
 
@@ -456,6 +460,10 @@ async function cargarDatosParaVista(vista, forzar = false) {
     } else if (vista === "automatizacion") {
         if (tieneModulo("M53_AUTOMATIZACION_PROCESOS")) {
             try { const r = await fetch("/api/automatizacion/workflows", { headers }); if (r.ok) workflowsLista = await r.json(); } catch (_) {}
+        }
+    } else if (vista === "analitica") {
+        if (tieneModulo("M49_INDICADORES_KPI")) {
+            await recargarCuboPowerBi();
         }
     } else if (vista === "seguridad") {
         if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
@@ -1562,6 +1570,520 @@ async function aprobarCalidadProduccion(ordenId, planificado) {
     }
     alert(`✅ Orden ${d.numeroOrden} cerrada con Control de Calidad aprobado (${planificado} UN).`);
     await cargarDatosParaVista("produccion", true);
+}
+
+// =========================================================================
+// POWER BI STUDIO MULTIDIMENSIONAL (Slicers, Ejercicios, Clientes, Productos, Materia Prima)
+// =========================================================================
+function mostrarTooltipPbi(evt, htmlContent) {
+    const tip = document.getElementById("pbiTooltip");
+    if (!tip) return;
+    tip.innerHTML = htmlContent;
+    tip.style.display = "block";
+    tip.style.left = Math.min(window.innerWidth - 275, evt.clientX + 14) + "px";
+    tip.style.top = Math.min(window.innerHeight - 120, evt.clientY + 14) + "px";
+}
+
+function ocultarTooltipPbi() {
+    const tip = document.getElementById("pbiTooltip");
+    if (tip) tip.style.display = "none";
+}
+
+function cambiarPaginaPowerBi(pagina) {
+    document.querySelectorAll(".pbi-page").forEach(p => p.classList.remove("active"));
+    const target = document.getElementById(`pbi-page-${pagina}`);
+    if (target) target.classList.add("active");
+    document.querySelectorAll(".pbi-tab-btn").forEach(b => b.classList.remove("active"));
+    const btn = document.querySelector(`.pbi-tab-btn[data-pbi-page="${pagina}"]`);
+    if (btn) btn.classList.add("active");
+}
+
+function limpiarSlicersPowerBi() {
+    document.getElementById("pbiSlicerEjercicio").value = "TODOS";
+    document.getElementById("pbiSlicerTipoProd").value = "TODOS";
+    document.getElementById("pbiSlicerIva").value = "TODOS";
+    recargarCuboPowerBi();
+}
+
+async function recargarCuboPowerBi() {
+    if (!modoBackendConectado || !empresaActual) return;
+    const ej = document.getElementById("pbiSlicerEjercicio")?.value || "2026";
+    const tp = document.getElementById("pbiSlicerTipoProd")?.value || "TODOS";
+    const iva = document.getElementById("pbiSlicerIva")?.value || "TODOS";
+
+    try {
+        const url = `/api/analitica/powerbi-studio?ejercicio=${encodeURIComponent(ej)}&tipoProducto=${encodeURIComponent(tp)}&condicionIva=${encodeURIComponent(iva)}`;
+        const r = await fetch(url, { headers: headersTenant() });
+        if (!r.ok) return;
+        cuboPowerBi = await r.json();
+        analiticaPanel360 = cuboPowerBi.panel360;
+        renderizarCuboPowerBi();
+        renderizarPanelAnalitica360();
+    } catch (_) {}
+}
+
+function renderizarCuboPowerBi() {
+    if (!cuboPowerBi) return;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const k = cuboPowerBi.kpisEjecutivos || {};
+
+    // KPI Strip
+    document.getElementById("pbiKpiFact").textContent = fmt(k.facturacionEjercicio);
+    const yoy = Number(k.variacionYoYPct || 0);
+    document.getElementById("pbiKpiYoY").innerHTML = `<span class="${yoy >= 0 ? "text-success" : "text-warning"}">${yoy >= 0 ? "▲ +" : "▼ "}${yoy}% vs ejercicio anterior</span>`;
+    document.getElementById("pbiKpiUtil").textContent = fmt(k.utilidadEjercicio);
+    document.getElementById("pbiKpiMargen").textContent = `Margen neto: ${k.margenNetoEjercicioPct ?? 0}%`;
+    document.getElementById("pbiKpiStock").textContent = fmt(k.valorStockVenta);
+    document.getElementById("pbiKpiStockCosto").textContent = `Costo: ${fmt(k.valorStockCosto)} · Alertas: ${k.alertasStockCritico ?? 0}`;
+    document.getElementById("pbiKpiMp").textContent = fmt(k.capitalMateriaPrima);
+    document.getElementById("pbiKpiMpCrit").textContent = `Críticas: ${k.materiasPrimasCriticas ?? 0} · BOMs: ${k.formulasBomActivas ?? 0}`;
+    document.getElementById("pbiKpiCartera").textContent = fmt(k.carteraClientesTotal);
+    document.getElementById("pbiKpiTop3").textContent = `Top 3 clientes: ${k.concentracionTop3ClientesPct ?? 0}%`;
+
+    // Página 1: Ejercicios & P&L
+    const ej = cuboPowerBi.porEjercicios || {};
+    renderizarPbiComboMensual(ej.mensual || []);
+    renderizarPbiYoY(ej.anual || []);
+
+    document.getElementById("tablaPbiAnual").innerHTML = (ej.anual || []).map(a =>
+        `<tr><td><strong>${escapeHtml(a.ejercicio)}</strong></td><td>${a.meses}</td><td>${fmt(a.ventas)}</td><td class="text-success"><strong>${fmt(a.utilidad)}</strong></td><td class="text-accent">${a.margenPct}%</td><td><span class="${Number(a.variacionYoYPct) >= 0 ? "pill-success" : "pill-warning"}">${Number(a.variacionYoYPct) >= 0 ? "+" : ""}${a.variacionYoYPct}%</span></td></tr>`
+    ).join("") || `<tr><td colspan="6" class="text-muted">Sin datos anuales.</td></tr>`;
+
+    document.getElementById("tablaPbiTrimestral").innerHTML = (ej.trimestral || []).map(t =>
+        `<tr><td><code>${escapeHtml(t.trimestre)}</code></td><td><strong>${fmt(t.ventas)}</strong></td><td class="text-warning">${fmt(t.costos)}</td><td class="text-success"><strong>${fmt(t.utilidad)}</strong></td><td class="text-accent">${t.margenPct}%</td></tr>`
+    ).join("") || `<tr><td colspan="5" class="text-muted">Sin trimestres para el filtro.</td></tr>`;
+
+    // Página 2: Clientes
+    const cli = cuboPowerBi.porClientes || {};
+    renderizarHorizontalBarsSvg("pbiClientesBarSvg", (cli.ranking || []).map(c => ({
+        label: c.nombre, val: Number(c.totalFacturado || 0), color: c.tier === "RIESGO_ALTO" ? "#ef4444" : (c.tier === "VIP" ? "#f59e0b" : "#3b82f6"),
+        tip: `<strong>${escapeHtml(c.nombre)}</strong><br>Facturado: ${fmt(c.totalFacturado)} (${c.participacionPct}%)<br>Cta.Cte.: ${fmt(c.saldoCtaCte)} (${c.utilizacionCreditoPct}% uso)`
+    })), "$");
+    renderizarDonutSvg("pbiClientesIvaDonutSvg", cli.distribucionIva || [], ["#3b82f6", "#10b981", "#f59e0b", "#a855f7"]);
+
+    document.getElementById("tablaPbiClientes").innerHTML = (cli.ranking || []).map(c => {
+        const tierCls = c.tier === "RIESGO_ALTO" ? "pill-danger" : (c.tier === "VIP" ? "pill-success" : "badge-version");
+        return `<tr>
+            <td><strong>${escapeHtml(c.nombre)}</strong><br><small class="text-muted">${escapeHtml(c.documentoFiscal)}</small></td>
+            <td><small>${escapeHtml(c.condicionIva)}</small></td>
+            <td>${c.cantidadComprobantes}</td>
+            <td class="text-accent"><strong>${fmt(c.totalFacturado)}</strong></td>
+            <td>${c.participacionPct}%</td>
+            <td>${fmt(c.saldoCtaCte)}</td>
+            <td>${c.utilizacionCreditoPct}%</td>
+            <td><span class="${tierCls}">${escapeHtml(c.tier)}</span></td>
+        </tr>`;
+    }).join("") || `<tr><td colspan="8" class="text-muted">Sin clientes para este filtro.</td></tr>`;
+
+    // Página 3: Productos
+    const pr = cuboPowerBi.porProductos || {};
+    renderizarDonutSvg("pbiInvDonutSvg", pr.composicionInventario || [], ["#38bdf8", "#a855f7", "#10b981", "#f59e0b"]);
+    renderizarHorizontalBarsSvg("pbiProductosMargenSvg", (pr.detalle || []).map(p => ({
+        label: p.nombre, val: Number(p.margenBrutoPct || 0), color: Number(p.margenBrutoPct) >= 35 ? "#10b981" : (Number(p.margenBrutoPct) >= 20 ? "#38bdf8" : "#f59e0b"),
+        tip: `<strong>${escapeHtml(p.nombre)}</strong><br>Margen Bruto: ${p.margenBrutoPct}%<br>Ganancia Unit.: ${fmt(p.gananciaUnitaria)}<br>Stock: ${p.stockDisponible} ${p.unidadMedida}`
+    })), "%");
+
+    document.getElementById("tablaPbiProductos").innerHTML = (pr.detalle || []).map(p => `<tr>
+        <td><strong>${escapeHtml(p.nombre)}</strong><br><small class="text-muted"><code>${escapeHtml(p.sku)}</code></small></td>
+        <td><span class="badge-version">${escapeHtml(p.tipo)}</span></td>
+        <td><span class="${p.enAlertaStock ? "pill-danger" : "pill-success"}">${p.stockDisponible} / ${p.stockMinimo} ${escapeHtml(p.unidadMedida)}</span></td>
+        <td>${fmt(p.costoUnitario)}</td>
+        <td>${fmt(p.precioNeto)}</td>
+        <td class="text-accent"><strong>${p.margenBrutoPct}%</strong></td>
+        <td>${fmt(p.valorStockCosto)}</td>
+        <td class="text-success"><strong>${fmt(p.valorStockVenta)}</strong></td>
+    </tr>`).join("") || `<tr><td colspan="8" class="text-muted">Sin productos para este filtro.</td></tr>`;
+
+    // Página 4: Materia Prima, Insumos & BOM
+    const mp = cuboPowerBi.porMateriaPrima || {};
+    document.getElementById("mpKpiCapital").textContent = fmt(mp.totalCapital);
+    document.getElementById("mpKpiCriticos").textContent = String(mp.criticas ?? 0);
+    document.getElementById("mpKpiImpactoUsd").textContent = "+" + fmt(mp.impactoUsd15Total);
+    document.getElementById("mpKpiBoms").textContent = String(k.formulasBomActivas ?? 0);
+
+    renderizarHorizontalBarsSvg("pbiMpBarSvg", (mp.detalle || []).map(m => ({
+        label: m.nombre, val: Number(m.capitalInmovilizado || 0),
+        color: m.estadoAbastecimiento === "CRITICO" ? "#ef4444" : (m.estadoAbastecimiento === "ATENCION" ? "#f59e0b" : "#a855f7"),
+        tip: `<strong>${escapeHtml(m.nombre)}</strong><br>Capital Inmovilizado: ${fmt(m.capitalInmovilizado)}<br>Cobertura: ${m.coberturaDias} días (${m.estadoAbastecimiento})<br>Impacto USD +15%: +${fmt(m.impactoDolarMas15)}`
+    })), "$");
+
+    document.getElementById("tablaPbiMateriaPrima").innerHTML = (mp.detalle || []).map(m => {
+        const cls = m.estadoAbastecimiento === "CRITICO" ? "pill-danger" : (m.estadoAbastecimiento === "ATENCION" ? "pill-warning" : "pill-success");
+        return `<tr>
+            <td><strong>${escapeHtml(m.nombre)}</strong><br><small class="text-muted"><code>${escapeHtml(m.sku)}</code></small></td>
+            <td>${m.stockActual} / ${m.stockMinimo} ${escapeHtml(m.unidadMedida)}</td>
+            <td><strong>${m.coberturaDias} días</strong></td>
+            <td><span class="${cls}">${escapeHtml(m.estadoAbastecimiento)}</span></td>
+            <td>${fmt(m.costoUnitario)}</td>
+            <td class="text-accent"><strong>${fmt(m.capitalInmovilizado)}</strong></td>
+            <td class="text-warning">+${fmt(m.impactoDolarMas15)}</td>
+            <td>${m.mermaPromedioPct}% (${m.formulasBomAsociadas} BOM)</td>
+        </tr>`;
+    }).join("") || `<tr><td colspan="8" class="text-muted">Sin materias primas/insumos cargados.</td></tr>`;
+}
+
+function renderizarPbiComboMensual(mensual) {
+    const el = document.getElementById("pbiComboMensualSvg");
+    if (!el) return;
+    if (!mensual.length) { el.innerHTML = `<p class="text-muted">Sin datos mensuales para el filtro.</p>`; return; }
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const w = 520, h = 225, padL = 34, padR = 30, padT = 20, padB = 34;
+    const maxV = Math.max(...mensual.map(m => Number(m.ventas || 0)), 1) * 1.12;
+    const slotW = (w - padL - padR) / mensual.length;
+    const barW = Math.max(8, Math.min(18, slotW * 0.36));
+
+    let bars = "", linePts = [];
+    mensual.forEach((m, i) => {
+        const cx = padL + i * slotW + slotW / 2;
+        const vH = (Number(m.ventas || 0) / maxV) * (h - padT - padB);
+        const cH = (Number(m.costos || 0) / maxV) * (h - padT - padB);
+        const yV = h - padB - vH, yC = h - padB - cH;
+        const mPct = Math.max(0, Math.min(60, Number(m.margenPct || 0)));
+        const yM = padT + (h - padT - padB) * (1 - mPct / 60);
+        linePts.push({ x: cx, y: yM, m });
+
+        const tip = `<strong>${escapeHtml(m.periodo)}</strong><br>Ventas: ${fmt(m.ventas)}<br>Costos: ${fmt(m.costos)}<br>Utilidad: ${fmt(m.utilidad)} (${m.margenPct}%)`;
+        const tipAttr = escapeHtml(tip);
+        bars += `
+            <rect class="pbi-hover-el" x="${(cx - barW - 1).toFixed(1)}" y="${yV.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, vH).toFixed(1)}" rx="3" fill="#3b82f6"
+                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
+            <rect class="pbi-hover-el" x="${(cx + 1).toFixed(1)}" y="${yC.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, cH).toFixed(1)}" rx="3" fill="#f59e0b"
+                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
+            <text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="8.5">${escapeHtml(m.periodo.slice(2))}</text>
+        `;
+    });
+
+    const pathD = linePts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const dots = linePts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#10b981"/>`).join("");
+
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%; height:225px;">
+        <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#334155"/>
+        ${bars}<path d="${pathD}" fill="none" stroke="#10b981" stroke-width="2.2"/>${dots}
+    </svg>`;
+}
+
+function renderizarPbiYoY(anual) {
+    const el = document.getElementById("pbiYoYSvg");
+    if (!el || !anual.length) return;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const w = 440, h = 145, padB = 26, padT = 20;
+    const maxV = Math.max(...anual.map(a => Number(a.ventas || 0)), 1) * 1.15;
+    const slotW = (w - 60) / anual.length;
+
+    const rects = anual.map((a, i) => {
+        const cx = 30 + i * slotW + slotW / 2;
+        const hV = (Number(a.ventas || 0) / maxV) * (h - padT - padB);
+        const hU = (Number(a.utilidad || 0) / maxV) * (h - padT - padB);
+        const tip = escapeHtml(`<strong>Ejercicio ${a.ejercicio}</strong><br>Ventas: ${fmt(a.ventas)}<br>Utilidad: ${fmt(a.utilidad)} (${a.margenPct}%)`);
+        return `
+            <rect class="pbi-hover-el" x="${cx - 32}" y="${h - padB - hV}" width="28" height="${Math.max(4, hV)}" rx="4" fill="#38bdf8" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>
+            <rect class="pbi-hover-el" x="${cx + 4}" y="${h - padB - hU}" width="28" height="${Math.max(4, hU)}" rx="4" fill="#10b981" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>
+            <text x="${cx}" y="${h - 7}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">${escapeHtml(a.ejercicio)}</text>
+        `;
+    }).join("");
+
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%; height:145px;"><line x1="20" y1="${h - padB}" x2="${w - 20}" y2="${h - padB}" stroke="#334155"/>${rects}</svg>`;
+}
+
+function renderizarHorizontalBarsSvg(containerId, items, unit) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    if (!items.length) { el.innerHTML = `<p class="text-muted">Sin registros para graficar.</p>`; return; }
+    const top = items.slice(0, 6);
+    const maxV = Math.max(...top.map(i => i.val), 1);
+    const rowH = 34, w = 480, labelW = 165, barMaxW = 225, h = top.length * rowH + 14;
+
+    const rows = top.map((it, idx) => {
+        const y = 8 + idx * rowH;
+        const bw = Math.max(8, (it.val / maxV) * barMaxW);
+        const valText = unit === "%" ? `${it.val}%` : "$" + Math.round(it.val).toLocaleString("es-AR");
+        const shortLabel = it.label.length > 23 ? it.label.slice(0, 22) + "…" : it.label;
+        const tipAttr = escapeHtml(it.tip || `${it.label}: ${valText}`);
+        return `
+            <text x="${labelW - 8}" y="${y + 16}" text-anchor="end" fill="#cbd5e1" font-size="10.5">${escapeHtml(shortLabel)}</text>
+            <rect class="pbi-hover-el" x="${labelW}" y="${y + 4}" width="${bw.toFixed(1)}" height="18" rx="5" fill="${it.color}"
+                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
+            <text x="${(labelW + bw + 6).toFixed(1)}" y="${y + 16}" fill="#f8fafc" font-size="10" font-weight="600">${escapeHtml(valText)}</text>
+        `;
+    }).join("");
+
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px;">${rows}</svg>`;
+}
+
+function renderizarDonutSvg(containerId, slices, colors) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const valid = (slices || []).filter(s => Number(s.valor || 0) > 0);
+    if (!valid.length) { el.innerHTML = `<p class="text-muted">Sin composición para mostrar.</p>`; return; }
+    const total = valid.reduce((a, s) => a + Number(s.valor || 0), 0);
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const r = 62, circ = 2 * Math.PI * r;
+    let offset = 0;
+
+    const segs = valid.map((s, i) => {
+        const pct = Number(s.valor) / total;
+        const dash = pct * circ;
+        const col = colors[i % colors.length];
+        const tip = escapeHtml(`<strong>${s.label}</strong><br>${fmt(s.valor)} (${(pct * 100).toFixed(1)}%)`);
+        const seg = `<circle class="pbi-hover-el" cx="105" cy="95" r="${r}" fill="none" stroke="${col}" stroke-width="26"
+            stroke-dasharray="${dash.toFixed(1)} ${(circ - dash).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"
+            transform="rotate(-90 105 95)" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>`;
+        offset += dash;
+        return seg;
+    }).join("");
+
+    const legend = valid.map((s, i) => {
+        const pct = ((Number(s.valor) / total) * 100).toFixed(1);
+        return `<div style="font-size:0.8rem; margin-bottom:0.45rem;">
+            <i class="pbi-dot" style="background:${colors[i % colors.length]};"></i>
+            <strong>${escapeHtml(s.label)}</strong><br><small class="text-muted">${fmt(s.valor)} (${pct}%)</small>
+        </div>`;
+    }).join("");
+
+    el.innerHTML = `
+        <div style="display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap; justify-content:center; width:100%;">
+            <svg viewBox="0 0 210 190" style="width:195px; height:180px;">
+                ${segs}
+                <text x="105" y="92" text-anchor="middle" fill="#94a3b8" font-size="9">TOTAL</text>
+                <text x="105" y="107" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">$${(total / 1000000).toFixed(1)}M</text>
+            </svg>
+            <div>${legend}</div>
+        </div>
+    `;
+}
+
+// =========================================================================
+// INTELIGENCIA EJECUTIVA 360° (RADAR, EVOLUCIÓN OLS, PARETO ABC, OKRs, GEMELO DIGITAL)
+// =========================================================================
+function renderizarPanelAnalitica360() {
+    if (!analiticaPanel360) return;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const hs = analiticaPanel360.healthScore || {};
+    const ev = analiticaPanel360.evolucionYPrediccion || {};
+
+    document.getElementById("anHealthScore").textContent = `${hs.scoreGlobal ?? "--"}/100`;
+    document.getElementById("anHealthGrado").textContent = `Grado: ${hs.grado || "--"} · Margen bruto prom: ${hs.margenBrutoPromedioPct ?? 0}%`;
+
+    const realPct = Number(ev.crecimientoRealSinInflacionPct || 0);
+    document.getElementById("anCrecReal").textContent = `${realPct >= 0 ? "+" : ""}${realPct}%`;
+    document.getElementById("anCrecNom").textContent = `Nominal: ${ev.crecimientoNominalPeriodoPct ?? 0}% · R² confianza: ${ev.r2Confianza ?? 0}`;
+    document.getElementById("anBreakEven").textContent = fmt(ev.puntoEquilibrioMensual);
+
+    const proy = ev.pronostico3Meses || [];
+    if (proy.length > 0) {
+        const ult = proy[proy.length - 1];
+        document.getElementById("anPronosticoT3").textContent = fmt(ult.escenarioBase);
+        document.getElementById("anPronosticoRango").textContent = `${ult.periodo}: ${fmt(ult.escenarioPesimista)} a ${fmt(ult.escenarioOptimista)}`;
+    }
+
+    document.getElementById("anCuelloBotellaBox").innerHTML =
+        `<span class="pill-warning">Cuello de botella: ${escapeHtml(hs.cuelloBotella || "--")}</span><br>` +
+        `<small class="text-muted" style="display:block; margin-top:4px;">💡 <strong>Acción recomendada:</strong> ${escapeHtml(hs.accionPrioritaria || "")}</small>`;
+
+    renderizarRadarHealthSvg(hs.dimensiones || []);
+    renderizarGraficoEvolucionSvg();
+
+    const abc = analiticaPanel360.paretoAbcProductos || [];
+    document.getElementById("tablaParetoAbc").innerHTML = abc.length
+        ? abc.map(p => `<tr>
+            <td><span class="abc-badge abc-${escapeHtml(p.claseAbc)}">${escapeHtml(p.claseAbc)}</span></td>
+            <td><strong>${escapeHtml(p.nombre)}</strong><br><small class="text-muted"><code>${escapeHtml(p.sku)}</code></small></td>
+            <td class="text-accent"><strong>${p.margenBrutoPct}%</strong></td>
+            <td class="text-success">${fmt(p.gananciaUnitaria)}</td>
+            <td><span class="badge-version">${escapeHtml(p.accionSugerida)}</span></td>
+        </tr>`).join("")
+        : `<tr><td colspan="5" class="text-muted">Sin productos para clasificar.</td></tr>`;
+
+    const riesgos = analiticaPanel360.scoringRiesgoClientes || [];
+    document.getElementById("tablaRiesgoClientes").innerHTML = riesgos.length
+        ? riesgos.map(c => {
+            const cls = c.nivelRiesgo === "CRITICO" || c.nivelRiesgo === "ALTO" ? "pill-danger" : (c.nivelRiesgo === "MEDIO" ? "pill-warning" : "pill-success");
+            return `<tr>
+                <td><strong>${escapeHtml(c.cliente)}</strong><br><small class="text-muted">${escapeHtml(c.documentoFiscal)}</small></td>
+                <td>${c.utilizacionPct}%</td>
+                <td><span class="${cls}">${escapeHtml(c.nivelRiesgo)} (${c.scoreRiesgo})</span></td>
+                <td><small>${escapeHtml(c.recomendacion)}</small></td>
+            </tr>`;
+        }).join("")
+        : `<tr><td colspan="4" class="text-muted">Sin clientes evaluados.</td></tr>`;
+
+    const okrs = analiticaPanel360.okrs || [];
+    document.getElementById("listaOkrsEstrategicos").innerHTML = okrs.length
+        ? okrs.map(o => {
+            const pct = Math.min(100, Number(o.porcentajeAvance || 0));
+            const color = o.semaforo === "CUMPLIDO" || o.semaforo === "EN_META" ? "var(--success)" : (o.semaforo === "EN_RIESGO" ? "var(--warning)" : "var(--danger)");
+            const valFmt = v => o.unidad === "ARS" ? fmt(v) : `${v} ${o.unidad}`;
+            return `
+                <div class="card" style="background:var(--bg-panel); padding:0.95rem; margin-bottom:0.75rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                        <div>
+                            <strong>${escapeHtml(o.titulo)}</strong>
+                            <span class="badge-version" style="margin-left:0.4rem;">${escapeHtml(o.area)} · ${escapeHtml(o.trimestre)}</span>
+                        </div>
+                        <div class="btn-row">
+                            <span style="font-size:0.84rem;">${escapeHtml(valFmt(o.valorActual))} / <strong>${escapeHtml(valFmt(o.valorMeta))}</strong> (${o.porcentajeAvance}%)</span>
+                            <button class="btn-outline-sm" style="width:auto; padding:0.25rem 0.55rem;" onclick="actualizarOkrPrompt(${o.id}, ${o.valorActual})">✏️ Actualizar</button>
+                        </div>
+                    </div>
+                    <div class="okr-bar-track"><div class="okr-bar-fill" style="width:${pct}%; background:${color};"></div></div>
+                </div>
+            `;
+        }).join("")
+        : `<p class="text-muted">No hay objetivos OKR cargados aún.</p>`;
+}
+
+function renderizarRadarHealthSvg(dimensiones) {
+    const el = document.getElementById("radarHealthSvg");
+    if (!el || dimensiones.length === 0) return;
+    const cx = 175, cy = 110, rMax = 74, n = dimensiones.length;
+    const pt = (idx, ratio) => {
+        const ang = (-Math.PI / 2) + (idx * 2 * Math.PI / n);
+        return [cx + Math.cos(ang) * rMax * ratio, cy + Math.sin(ang) * rMax * ratio];
+    };
+
+    const rings = [0.33, 0.66, 1.0].map(r => {
+        const pts = dimensiones.map((_, i) => pt(i, r).join(",")).join(" ");
+        return `<polygon points="${pts}" fill="none" stroke="#334155" stroke-width="1"/>`;
+    }).join("");
+
+    const axes = dimensiones.map((d, i) => {
+        const [x, y] = pt(i, 1.0);
+        const [lx, ly] = pt(i, 1.24);
+        return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#334155" stroke-width="1"/>
+                <text x="${lx}" y="${ly}" text-anchor="middle" fill="#cbd5e1" font-size="10">${escapeHtml(d.nombre)} (${d.score})</text>`;
+    }).join("");
+
+    const dataPts = dimensiones.map((d, i) => pt(i, Math.max(0.1, Number(d.score || 0) / 100)).join(",")).join(" ");
+    el.innerHTML = `
+        <svg viewBox="0 0 350 225" style="width:100%; height:225px;">
+            ${rings}${axes}
+            <polygon points="${dataPts}" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2.5"/>
+        </svg>
+    `;
+}
+
+function renderizarGraficoEvolucionSvg() {
+    const el = document.getElementById("evolucionForecastSvg");
+    if (!el || !analiticaPanel360) return;
+    const ev = analiticaPanel360.evolucionYPrediccion || {};
+    const hist = ev.historico || [];
+    const proy = ev.pronostico3Meses || [];
+    const modo = document.getElementById("anModoMoneda")?.value || "nominal";
+
+    const puntos = [
+        ...hist.map(h => ({
+            label: h.periodo.slice(2),
+            val: Number(modo === "real" ? h.ventasRealesConstantes : h.ventasNominales),
+            esProy: false
+        })),
+        ...proy.map(p => ({
+            label: p.periodo.slice(2) + "*",
+            val: Number(p.escenarioBase),
+            low: Number(p.escenarioPesimista),
+            high: Number(p.escenarioOptimista),
+            esProy: true
+        }))
+    ];
+    if (puntos.length === 0) return;
+
+    const maxVal = Math.max(...puntos.map(p => p.high || p.val), 1) * 1.1;
+    const w = 480, h = 210, padL = 36, padR = 20, padT = 22, padB = 30;
+    const stepX = (w - padL - padR) / Math.max(1, puntos.length - 1);
+    const yOf = v => padT + (h - padT - padB) * (1 - v / maxVal);
+
+    const coords = puntos.map((p, i) => ({ ...p, x: padL + i * stepX, y: yOf(p.val) }));
+    const histCoords = coords.filter(c => !c.esProy);
+    const proyCoords = coords.filter(c => c.esProy);
+
+    const histPath = histCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const bridge = histCoords.length ? [histCoords[histCoords.length - 1], ...proyCoords] : proyCoords;
+    const proyPath = bridge.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+
+    const dots = coords.map(c => `
+        <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="${c.esProy ? "#10b981" : "#38bdf8"}"/>
+        <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9">$${Math.round(c.val / 100000) / 10}M</text>
+        <text x="${c.x.toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="${c.esProy ? "#10b981" : "#94a3b8"}" font-size="9">${escapeHtml(c.label)}</text>
+    `).join("");
+
+    el.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:215px;">
+            <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#334155"/>
+            <path d="${histPath}" fill="none" stroke="#38bdf8" stroke-width="2.8"/>
+            <path d="${proyPath}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="6,4"/>
+            ${dots}
+        </svg>
+    `;
+}
+
+async function simularGemeloDigital() {
+    const payload = {
+        ajustePrecioPct: Number(document.getElementById("twPrecio").value),
+        cambioVolumenPct: Number(document.getElementById("twVol").value),
+        reduccionCostosPct: Number(document.getElementById("twCosto").value),
+        inversionGastoFijoMensual: Number(document.getElementById("twFijo").value || 0),
+        inflacionEsperadaPct: Number(document.getElementById("twInf").value || 0)
+    };
+    const box = document.getElementById("gemeloDigitalResultado");
+    if (!modoBackendConectado) return;
+    const resp = await fetch("/api/analitica/gemelo-digital", {
+        method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || resp.statusText)}</span>`;
+        return;
+    }
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    const pos = Number(d.deltaUtilidadMensual || 0) >= 0;
+    box.innerHTML = `
+        <div class="kpi-grid" style="margin-bottom:0.75rem;">
+            <div class="kpi-card"><span class="kpi-label">Ventas Simuladas / Mes</span><h3 class="text-accent">${fmt(d.ventasSimuladas)}</h3><small class="kpi-sub">Base actual: ${fmt(d.ventasBase)}</small></div>
+            <div class="kpi-card"><span class="kpi-label">Utilidad Neta Simulada</span><h3 class="${pos ? "text-success" : "text-warning"}">${fmt(d.utilidadSimulada)}</h3><small class="kpi-sub">Delta: ${pos ? "+" : ""}${fmt(d.deltaUtilidadMensual)}/mes</small></div>
+            <div class="kpi-card"><span class="kpi-label">Impacto Anualizado (12m)</span><h3 class="${pos ? "text-success" : "text-warning"}">${pos ? "+" : ""}${fmt(d.impactoAnualizado)}</h3><small class="kpi-sub">Margen neto: ${d.margenNetoSimuladoPct}%</small></div>
+            <div class="kpi-card"><span class="kpi-label">Nuevo Break-Even</span><h3>${fmt(d.nuevoPuntoEquilibrio)}</h3><small class="kpi-sub">Umbral mensual de equilibrio</small></div>
+        </div>
+        <span class="${pos ? "pill-success" : "pill-danger"}">${escapeHtml(d.veredictoEstrategico)}</span>
+    `;
+}
+
+async function capturarSnapshotMesActual() {
+    if (!modoBackendConectado) return;
+    const resp = await fetch("/api/analitica/evolucion/snapshot-mes", { method: "POST", headers: headersTenant() });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error capturando snapshot"); return; }
+    alert(`📸 Snapshot mensual ${d.periodoAnioMes} actualizado con ventas reales ($${Number(d.ventasTotales || 0).toLocaleString("es-AR")}).`);
+    await cargarDatosParaVista("analitica", true);
+}
+
+async function crearNuevoOkr(event) {
+    event.preventDefault();
+    if (!modoBackendConectado) return;
+    const payload = {
+        titulo: document.getElementById("okrTitulo").value.trim(),
+        area: document.getElementById("okrArea").value,
+        valorMeta: Number(document.getElementById("okrMeta").value),
+        valorActual: Number(document.getElementById("okrActual").value),
+        unidad: document.getElementById("okrUnidad").value,
+        trimestre: "2026-Q4",
+        responsable: "Dirección Ejecutiva"
+    };
+    const resp = await fetch("/api/analitica/okrs", {
+        method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error creando OKR"); return; }
+    event.target.reset();
+    await cargarDatosParaVista("analitica", true);
+}
+
+async function actualizarOkrPrompt(okrId, valorActual) {
+    const nuevo = prompt("Ingresá el nuevo valor actual alcanzado para este OKR:", valorActual);
+    if (nuevo === null || nuevo.trim() === "" || isNaN(Number(nuevo))) return;
+    const resp = await fetch(`/api/analitica/okrs/${okrId}/progreso?valorActual=${encodeURIComponent(nuevo)}`, {
+        method: "POST", headers: headersTenant()
+    });
+    if (!resp.ok) { alert("No se pudo actualizar el progreso del OKR."); return; }
+    await cargarDatosParaVista("analitica", true);
 }
 
 // =========================================================================

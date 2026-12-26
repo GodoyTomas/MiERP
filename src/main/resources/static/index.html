@@ -30,6 +30,9 @@
             <a href="#" class="nav-item active" data-view="dashboard" onclick="return mostrarVista('dashboard', event)">
                 <span>📊</span> Dashboard & BI
             </a>
+            <a href="#" class="nav-item" data-view="analitica" data-mod="M49_INDICADORES_KPI" onclick="return mostrarVista('analitica', event)">
+                <span>📊</span> Power BI Studio & 360° <span class="tag-ia">BI</span>
+            </a>
             <a href="#" class="nav-item" data-view="catalogo" onclick="return mostrarVista('catalogo', event)">
                 <span>🧩</span> Matriz 66 Módulos <span id="badgeModulosCount" class="nav-badge">0/66</span>
             </a>
@@ -673,6 +676,350 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
                 <div id="portalPreviewBox" style="margin-top:1rem;"></div>
             </div>
         </section>
+
+        <!-- 14. POWER BI STUDIO MULTIDIMENSIONAL & EVOLUCIÓN 360° -->
+        <section id="vista-analitica" class="vista-section">
+            <!-- BARRA DE SLICERS ESTILO POWER BI -->
+            <div class="pbi-slicer-bar">
+                <div class="pbi-slicer">
+                    <label for="pbiSlicerEjercicio">📅 Ejercicio Fiscal</label>
+                    <select id="pbiSlicerEjercicio" onchange="recargarCuboPowerBi()">
+                        <option value="TODOS">Todos los Ejercicios</option>
+                        <option value="2026" selected>Ejercicio 2026</option>
+                        <option value="2025">Ejercicio 2025</option>
+                    </select>
+                </div>
+                <div class="pbi-slicer">
+                    <label for="pbiSlicerTipoProd">📦 Categoría Artículo</label>
+                    <select id="pbiSlicerTipoProd" onchange="recargarCuboPowerBi()">
+                        <option value="TODOS">Todas las Categorías</option>
+                        <option value="MERCADERIA">Mercadería Reventa</option>
+                        <option value="INSUMO">Materia Prima / Insumos</option>
+                        <option value="PRODUCTO_TERMINADO">Producto Terminado</option>
+                        <option value="SERVICIO">Servicios</option>
+                    </select>
+                </div>
+                <div class="pbi-slicer">
+                    <label for="pbiSlicerIva">🧾 Condición IVA Cliente</label>
+                    <select id="pbiSlicerIva" onchange="recargarCuboPowerBi()">
+                        <option value="TODOS">Todas las Condiciones</option>
+                        <option value="RESPONSABLE_INSCRIPTO">Responsable Inscripto</option>
+                        <option value="MONOTRIBUTO">Monotributo</option>
+                        <option value="EXENTO">Exento</option>
+                    </select>
+                </div>
+                <div class="btn-row">
+                    <button class="btn-secondary" onclick="limpiarSlicersPowerBi()">🔄 Reset Filtros</button>
+                    <button class="btn-secondary" onclick="capturarSnapshotMesActual()">📸 Snapshot Mes</button>
+                    <button class="btn-primary" onclick="descargarCsvEndpoint('/api/analitica/reporte-ejecutivo-csv', 'powerbi-dataset-mierp.csv')">📥 Exportar CSV</button>
+                </div>
+            </div>
+
+            <!-- KPI STRIP EJECUTIVO POWER BI -->
+            <div class="pbi-kpi-strip">
+                <div class="pbi-kpi-card gold">
+                    <span class="kpi-label">Facturación Ejercicio</span>
+                    <h3 id="pbiKpiFact">$0</h3>
+                    <small id="pbiKpiYoY" class="kpi-sub">YoY: --%</small>
+                </div>
+                <div class="pbi-kpi-card green">
+                    <span class="kpi-label">Utilidad Neta & Margen</span>
+                    <h3 id="pbiKpiUtil" class="text-success">$0</h3>
+                    <small id="pbiKpiMargen" class="kpi-sub">Margen neto: --%</small>
+                </div>
+                <div class="pbi-kpi-card blue">
+                    <span class="kpi-label">Valorización Inventario</span>
+                    <h3 id="pbiKpiStock" class="text-accent">$0</h3>
+                    <small id="pbiKpiStockCosto" class="kpi-sub">Costo: $0</small>
+                </div>
+                <div class="pbi-kpi-card purple">
+                    <span class="kpi-label">Capital Materia Prima</span>
+                    <h3 id="pbiKpiMp">$0</h3>
+                    <small id="pbiKpiMpCrit" class="kpi-sub">Críticas: 0</small>
+                </div>
+                <div class="pbi-kpi-card">
+                    <span class="kpi-label">Cartera & Concentración</span>
+                    <h3 id="pbiKpiCartera" class="text-warning">$0</h3>
+                    <small id="pbiKpiTop3" class="kpi-sub">Top 3 clientes: --%</small>
+                </div>
+            </div>
+
+            <!-- PESTAÑAS DE PÁGINAS DE REPORTE (COMO POWER BI) -->
+            <div class="pbi-tabs-bar">
+                <button class="pbi-tab-btn active" data-pbi-page="ejercicios" onclick="cambiarPaginaPowerBi('ejercicios')">📅 Ejercicios & P&L (YoY)</button>
+                <button class="pbi-tab-btn" data-pbi-page="clientes" onclick="cambiarPaginaPowerBi('clientes')">👥 Análisis por Clientes</button>
+                <button class="pbi-tab-btn" data-pbi-page="productos" onclick="cambiarPaginaPowerBi('productos')">📦 Análisis por Productos</button>
+                <button class="pbi-tab-btn" data-pbi-page="materiaprima" onclick="cambiarPaginaPowerBi('materiaprima')">🧱 Materia Prima, Insumos & BOM</button>
+                <button class="pbi-tab-btn" data-pbi-page="prediccion" onclick="cambiarPaginaPowerBi('prediccion')">🧬 Predicción OLS, Radar 360°, Gemelo & OKRs</button>
+            </div>
+
+            <!-- PÁGINA 1: EJERCICIOS & P&L INTERANUAL (YoY) -->
+            <div id="pbi-page-ejercicios" class="pbi-page active">
+                <div class="grid-2-cols">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>📊 Combo Chart: Ventas vs Costos vs Margen % (Mensual)</h4>
+                            <p class="text-muted">Pasá el mouse sobre cada columna o punto de margen para ver el detalle exacto.</p>
+                        </div>
+                        <div id="pbiComboMensualSvg" class="chart-container"></div>
+                        <div class="pbi-legend">
+                            <span><i class="pbi-dot" style="background:#3b82f6;"></i>Ventas</span>
+                            <span><i class="pbi-dot" style="background:#f59e0b;"></i>Costos Directos</span>
+                            <span><i class="pbi-dot" style="background:#10b981;"></i>Margen Neto %</span>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>📈 Comparativa Multi-Ejercicio Fiscal (YoY 2025 vs 2026)</h4>
+                            <p class="text-muted">Evolución interanual de facturación, utilidad neta y variación porcentual.</p>
+                        </div>
+                        <div id="pbiYoYSvg" class="chart-container"></div>
+                        <table class="erp-table" style="margin-top:0.75rem;">
+                            <thead><tr><th>Ejercicio</th><th>Meses</th><th>Ventas</th><th>Utilidad Neta</th><th>Margen %</th><th>Var. YoY</th></tr></thead>
+                            <tbody id="tablaPbiAnual"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🗓️ Desglose Trimestral del Ejercicio (Q1 – Q4)</h4>
+                        <p class="text-muted">Rentabilidad acumulada por trimestre fiscal para evaluar estacionalidad.</p>
+                    </div>
+                    <table class="erp-table">
+                        <thead><tr><th>Trimestre</th><th>Ventas Totales</th><th>Costos Directos</th><th>Utilidad Neta</th><th>Margen %</th></tr></thead>
+                        <tbody id="tablaPbiTrimestral"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PÁGINA 2: ANÁLISIS POR CLIENTES -->
+            <div id="pbi-page-clientes" class="pbi-page">
+                <div class="grid-2-cols">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🏆 Ranking de Clientes por Volumen Facturado</h4>
+                            <p class="text-muted">Participación comercial sobre el total de la empresa (hover para tooltip detallado).</p>
+                        </div>
+                        <div id="pbiClientesBarSvg" class="chart-container"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🍩 Distribución Comercial por Condición Fiscal (IVA)</h4>
+                            <p class="text-muted">Composición de tu cartera entre Responsables Inscriptos, Monotributo y Exentos.</p>
+                        </div>
+                        <div id="pbiClientesIvaDonutSvg" class="chart-container"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>📋 Matriz Detallada de Rentabilidad, Crédito & Tier de Clientes</h4>
+                    </div>
+                    <table class="erp-table">
+                        <thead><tr><th>Cliente</th><th>IVA</th><th>Comp.</th><th>Facturado / Vol.</th><th>Part. %</th><th>Saldo Cta.Cte.</th><th>Uso Créd.</th><th>Tier</th></tr></thead>
+                        <tbody id="tablaPbiClientes"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PÁGINA 3: ANÁLISIS POR PRODUCTOS -->
+            <div id="pbi-page-productos" class="pbi-page">
+                <div class="grid-2-cols">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🍩 Composición del Capital en Inventario por Categoría</h4>
+                            <p class="text-muted">Distribución de capital entre Mercadería, Materia Prima y Producto Terminado.</p>
+                        </div>
+                        <div id="pbiInvDonutSvg" class="chart-container"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>💰 Ranking de Margen Bruto (%) por Producto</h4>
+                            <p class="text-muted">Identifica los artículos más rentables y aquellos con margen ajustado.</p>
+                        </div>
+                        <div id="pbiProductosMargenSvg" class="chart-container"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>📋 Matriz Multidimensional de Productos, Stock & Valorización</h4>
+                    </div>
+                    <table class="erp-table">
+                        <thead><tr><th>SKU / Producto</th><th>Tipo</th><th>Stock / Mín.</th><th>Costo Unit.</th><th>Precio Neto</th><th>Margen %</th><th>Valor Stock (Costo)</th><th>Valor Stock (Venta)</th></tr></thead>
+                        <tbody id="tablaPbiProductos"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PÁGINA 4: MATERIA PRIMA, INSUMOS & BOM -->
+            <div id="pbi-page-materiaprima" class="pbi-page">
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Capital en Materia Prima</span>
+                        <h3 id="mpKpiCapital" class="text-accent">$0</h3>
+                        <small class="kpi-sub">Stock valorizado a costo de reposición</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Insumos en Nivel Crítico</span>
+                        <h3 id="mpKpiCriticos" class="text-warning">0</h3>
+                        <small class="kpi-sub">Requieren reposición inmediata</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Sensibilidad Dólar (+15%)</span>
+                        <h3 id="mpKpiImpactoUsd">$0</h3>
+                        <small class="kpi-sub">Sobrecosto estimado de reposición</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Fórmulas BOM Activas</span>
+                        <h3 id="mpKpiBoms" class="text-success">0</h3>
+                        <small class="kpi-sub">Recetas productivas vinculadas</small>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🧱 Capital Inmovilizado & Cobertura por Materia Prima / Insumo</h4>
+                        <p class="text-muted">Monitoreo de abastecimiento, días de cobertura estimada, merma BOM y exposición cambiaria.</p>
+                    </div>
+                    <div id="pbiMpBarSvg" class="chart-container" style="margin-bottom:1rem;"></div>
+                    <table class="erp-table">
+                        <thead><tr><th>Insumo / Materia Prima</th><th>Stock / Mín.</th><th>Cobertura</th><th>Estado</th><th>Costo Unit.</th><th>Capital Inmov.</th><th>Impacto USD +15%</th><th>Merma BOM</th></tr></thead>
+                        <tbody id="tablaPbiMateriaPrima"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PÁGINA 5: PREDICCIÓN OLS, RADAR 360°, GEMELO DIGITAL & OKRs -->
+            <div id="pbi-page-prediccion" class="pbi-page">
+                <div class="kpi-grid" id="analiticaKpiStrip">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Health Score Empresarial 360°</span>
+                        <h3 id="anHealthScore" class="text-success">--/100</h3>
+                        <small id="anHealthGrado" class="kpi-sub">Grado: --</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Crecimiento Real (sin Inflación)</span>
+                        <h3 id="anCrecReal" class="text-accent">--%</h3>
+                        <small id="anCrecNom" class="kpi-sub">Nominal: --% | R²: --</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Punto de Equilibrio (Break-Even)</span>
+                        <h3 id="anBreakEven" class="text-warning">$0</h3>
+                        <small class="kpi-sub">Facturación mínima mensual para cubrir costos</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Pronóstico Estadístico T+3 Meses</span>
+                        <h3 id="anPronosticoT3">$0</h3>
+                        <small id="anPronosticoRango" class="kpi-sub">Banda Pesimista / Optimista</small>
+                    </div>
+                </div>
+
+                <div class="grid-2-cols">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🎯 Radar de Salud Empresarial 360° (5 Dimensiones)</h4>
+                            <p class="text-muted">Diagnóstico automático de liquidez, rentabilidad, stock, cartera de crédito y madurez digital.</p>
+                        </div>
+                        <div id="radarHealthSvg" class="chart-container"></div>
+                        <div id="anCuelloBotellaBox" style="margin-top:0.75rem; font-size:0.84rem;"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <div>
+                                <h4>📈 Evolución Histórica + Predicción OLS (3 Meses)</h4>
+                                <p class="text-muted">Tendencia matemática con deflactor por inflación.</p>
+                            </div>
+                            <select id="anModoMoneda" style="width:auto; padding:0.35rem 0.6rem; font-size:0.78rem;" onchange="renderizarGraficoEvolucionSvg()">
+                                <option value="nominal">Moneda Nominal</option>
+                                <option value="real">Ajustado por Inflación</option>
+                            </select>
+                        </div>
+                        <div id="evolucionForecastSvg" class="chart-container"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🧬 Gemelo Digital Financiero — Simulador Estratégico "What-If"</h4>
+                        <p class="text-muted">Probá decisiones gerenciales antes de ejecutarlas en la empresa real.</p>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Ajuste Precios: <strong id="lblTwPrecio" class="text-accent">+8%</strong></label>
+                            <input type="range" id="twPrecio" min="-20" max="40" value="8" oninput="document.getElementById('lblTwPrecio').textContent=(this.value>=0?'+':'')+this.value+'%'">
+                        </div>
+                        <div class="form-group">
+                            <label>Cambio Volumen Ventas: <strong id="lblTwVol" class="text-success">+12%</strong></label>
+                            <input type="range" id="twVol" min="-30" max="60" value="12" oninput="document.getElementById('lblTwVol').textContent=(this.value>=0?'+':'')+this.value+'%'">
+                        </div>
+                        <div class="form-group">
+                            <label>Reducción Costos Directos: <strong id="lblTwCosto" class="text-success">5%</strong></label>
+                            <input type="range" id="twCosto" min="0" max="30" value="5" oninput="document.getElementById('lblTwCosto').textContent=this.value+'%'">
+                        </div>
+                        <div class="form-group">
+                            <label>Nuevo Gasto Fijo / Inversión ($)</label>
+                            <input type="number" id="twFijo" value="250000">
+                        </div>
+                        <div class="form-group">
+                            <label>Inflación Mensual (%)</label>
+                            <input type="number" step="0.1" id="twInf" value="2.5">
+                        </div>
+                    </div>
+                    <button class="btn-primary" onclick="simularGemeloDigital()">🚀 Simular Impacto en el Gemelo Digital</button>
+                    <div id="gemeloDigitalResultado" style="margin-top:1rem;"></div>
+                </div>
+
+                <div class="grid-2-cols">
+                    <div class="card">
+                        <div class="card-header"><h4>📊 Clasificación ABC Pareto (80/20)</h4></div>
+                        <table class="erp-table">
+                            <thead><tr><th>Clase</th><th>Producto</th><th>Margen %</th><th>Ganancia Unit.</th><th>Acción</th></tr></thead>
+                            <tbody id="tablaParetoAbc"></tbody>
+                        </table>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><h4>🚦 Scoring Predictivo de Riesgo de Clientes</h4></div>
+                        <table class="erp-table">
+                            <thead><tr><th>Cliente</th><th>Uso Crédito</th><th>Riesgo</th><th>Recomendación</th></tr></thead>
+                            <tbody id="tablaRiesgoClientes"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h4>🏆 Objetivos Estratégicos OKRs & Metas Trimestrales</h4></div>
+                    <form onsubmit="crearNuevoOkr(event)" class="form-grid" style="margin-bottom:1rem;">
+                        <input type="text" id="okrTitulo" required placeholder="Ej: Aumentar Margen Bruto Q1">
+                        <select id="okrArea">
+                            <option value="VENTAS">Ventas</option>
+                            <option value="FINANZAS">Finanzas</option>
+                            <option value="OPERACIONES">Operaciones</option>
+                            <option value="CLIENTES">Clientes</option>
+                            <option value="PRODUCCION">Producción</option>
+                            <option value="RRHH">RRHH</option>
+                        </select>
+                        <input type="number" step="0.01" id="okrMeta" required placeholder="Valor Meta" value="100">
+                        <input type="number" step="0.01" id="okrActual" required placeholder="Valor Actual" value="72">
+                        <select id="okrUnidad">
+                            <option value="ARS">ARS ($)</option>
+                            <option value="%">Porcentaje (%)</option>
+                            <option value="UN">Unidades (UN)</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Agregar OKR</button>
+                    </form>
+                    <div id="listaOkrsEstrategicos"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TOOLTIP FLOTANTE INTERACTIVO ESTILO POWER BI -->
+        <div id="pbiTooltip" class="pbi-tooltip"></div>
 
         <!-- 13. SEGURIDAD JWT, 2FA TOTP, ESCUDO WAF ANTI-FRAUDE & AUDITORÍA HASH-CHAIN -->
         <section id="vista-seguridad" class="vista-section">

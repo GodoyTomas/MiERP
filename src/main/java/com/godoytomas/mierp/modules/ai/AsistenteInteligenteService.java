@@ -52,7 +52,7 @@ public class AsistenteInteligenteService {
                                        ComprasService comprasService,
                                        ObjectMapper objectMapper,
                                        @Value("${mierp.ai.gemini-api-key:}") String geminiApiKey,
-                                       @Value("${mierp.ai.gemini-model:gemini-2.0-flash}") String geminiModel) {
+                                       @Value("${mierp.ai.gemini-model:gemini-flash-lite-latest}") String geminiModel) {
         this.biService = biService;
         this.productoRepository = productoRepository;
         this.clienteRepository = clienteRepository;
@@ -304,24 +304,27 @@ public class AsistenteInteligenteService {
                     ". Responde conciso en español profesional a: " + pregunta;
 
             Map<String, Object> body = Map.of(
-                    "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))
+                    "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt))))
             );
-
+            String jsonBody = objectMapper.writeValueAsString(body);
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build();
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                            + geminiModel + ":generateContent?key=" + geminiApiKey))
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(12))
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                    .build();
 
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200) {
-                JsonNode root = objectMapper.readTree(response.body());
-                JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-                if (!textNode.isMissingNode() && !textNode.asText().isBlank()) {
-                    return textNode.asText().trim();
+            for (String modelo : List.of(geminiModel, "gemini-3-flash-preview")) {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
+                                + modelo + ":generateContent?key=" + geminiApiKey.trim()))
+                        .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(18))
+                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                        .build();
+
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    JsonNode root = objectMapper.readTree(response.body());
+                    JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
+                    if (!textNode.isMissingNode() && !textNode.asText().isBlank()) {
+                        return textNode.asText().trim();
+                    }
                 }
             }
         } catch (Exception ignored) {

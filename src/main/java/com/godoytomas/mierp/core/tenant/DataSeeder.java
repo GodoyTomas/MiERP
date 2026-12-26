@@ -6,6 +6,10 @@ import com.godoytomas.mierp.core.security.Rol;
 import com.godoytomas.mierp.core.security.RolRepository;
 import com.godoytomas.mierp.core.security.Usuario;
 import com.godoytomas.mierp.core.security.UsuarioRepository;
+import com.godoytomas.mierp.modules.analytics.MetricaEvolucionMensual;
+import com.godoytomas.mierp.modules.analytics.MetricaEvolucionMensualRepository;
+import com.godoytomas.mierp.modules.analytics.ObjetivoEstrategicoOKR;
+import com.godoytomas.mierp.modules.analytics.ObjetivoEstrategicoOKRRepository;
 import com.godoytomas.mierp.modules.automation.EventoOutbox;
 import com.godoytomas.mierp.modules.automation.EventoOutboxRepository;
 import com.godoytomas.mierp.modules.automation.ReglaWorkflow;
@@ -99,6 +103,8 @@ public class DataSeeder implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final AuditoriaService auditoriaService;
     private final RegistroAuditoriaRepository auditoriaRepository;
+    private final MetricaEvolucionMensualRepository evolucionRepository;
+    private final ObjetivoEstrategicoOKRRepository okrRepository;
 
     public DataSeeder(EmpresaRepository empresaRepository,
                       SucursalRepository sucursalRepository,
@@ -128,7 +134,9 @@ public class DataSeeder implements CommandLineRunner {
                       UsuarioRepository usuarioRepository,
                       PasswordEncoder passwordEncoder,
                       AuditoriaService auditoriaService,
-                      RegistroAuditoriaRepository auditoriaRepository) {
+                      RegistroAuditoriaRepository auditoriaRepository,
+                      MetricaEvolucionMensualRepository evolucionRepository,
+                      ObjetivoEstrategicoOKRRepository okrRepository) {
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
         this.configuradorModulos = configuradorModulos;
@@ -158,6 +166,8 @@ public class DataSeeder implements CommandLineRunner {
         this.passwordEncoder = passwordEncoder;
         this.auditoriaService = auditoriaService;
         this.auditoriaRepository = auditoriaRepository;
+        this.evolucionRepository = evolucionRepository;
+        this.okrRepository = okrRepository;
     }
 
     @Override
@@ -253,6 +263,78 @@ public class DataSeeder implements CommandLineRunner {
 
         // --- J. SEGURIDAD (ROLES RBAC, USUARIOS JWT) & AUDITORÍA SHA-256 (3 bloques encadenados) ---
         sembrarSeguridadYAuditoria(emp, dominioEmail);
+
+        // --- K. ANALÍTICA 360°: 6 MESES DE EVOLUCIÓN HISTÓRICA + 3 OBJETIVOS OKR ---
+        sembrarEvolucionYOkrs(emp, netoBase);
+    }
+
+    private void sembrarEvolucionYOkrs(Empresa emp, BigDecimal netoBase) {
+        // Dos ejercicios completos/semestrales (2025 vs 2026) para análisis interanual (YoY) estilo Power BI
+        String[] periodos = {
+                "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12",
+                "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
+                "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"
+        };
+        double[] factores = {
+                0.50, 0.53, 0.56, 0.59, 0.63, 0.69,
+                0.58, 0.61, 0.65, 0.68, 0.70, 0.75,
+                0.72, 0.78, 0.85, 0.91, 0.96, 1.08
+        };
+        double[] inflaciones = {
+                4.1, 3.9, 3.7, 3.6, 3.5, 3.4,
+                3.4, 3.3, 3.2, 3.1, 3.1, 3.0,
+                3.2, 3.0, 2.9, 2.7, 2.5, 2.4
+        };
+        int[] clientesMes = {
+                11, 12, 13, 14, 15, 17,
+                14, 15, 16, 17, 18, 20,
+                18, 21, 24, 27, 31, 36
+        };
+
+        double base = netoBase.doubleValue() * 1.21;
+        for (int i = 0; i < periodos.length; i++) {
+            String per = periodos[i];
+            if (evolucionRepository.findByEmpresaIdAndPeriodoAnioMes(emp.getId(), per).isEmpty()) {
+                BigDecimal ventas = BigDecimal.valueOf(base * factores[i]).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal costos = ventas.multiply(new BigDecimal(per.startsWith("2025") ? "0.59" : "0.55")).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal fijos = BigDecimal.valueOf(base * (per.startsWith("2025") ? 0.15 : 0.17)).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal util = ventas.subtract(costos).subtract(fijos);
+                BigDecimal margen = ventas.compareTo(BigDecimal.ZERO) > 0
+                        ? util.multiply(new BigDecimal("100")).divide(ventas, 2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+                BigDecimal ticket = ventas.divide(BigDecimal.valueOf(clientesMes[i]), 2, RoundingMode.HALF_UP);
+
+                evolucionRepository.save(MetricaEvolucionMensual.builder()
+                        .empresa(emp).periodoAnioMes(per).ventasTotales(ventas).costosDirectos(costos)
+                        .gastosOperativosFijos(fijos).utilidadNeta(util).margenNetoPct(margen)
+                        .clientesActivos(clientesMes[i]).ticketPromedio(ticket)
+                        .inflacionMensualPct(BigDecimal.valueOf(inflaciones[i])).build());
+            }
+        }
+
+        List<ObjetivoEstrategicoOKR> okrs = okrRepository.findByEmpresaIdAndActivoTrueOrderByIdDesc(emp.getId());
+        if (okrs.stream().noneMatch(o -> o.getTitulo().startsWith("Facturación Trimestral"))) {
+            okrRepository.save(ObjetivoEstrategicoOKR.builder()
+                    .empresa(emp).titulo("Facturación Trimestral Q4 2026")
+                    .area(ObjetivoEstrategicoOKR.AreaEstrategica.VENTAS).trimestre("2026-Q4")
+                    .valorMeta(BigDecimal.valueOf(base * 3.5).setScale(2, RoundingMode.HALF_UP))
+                    .valorActual(BigDecimal.valueOf(base * 2.95).setScale(2, RoundingMode.HALF_UP))
+                    .unidad("ARS").responsable("Dirección Comercial").activo(true).build());
+        }
+        if (okrs.stream().noneMatch(o -> o.getTitulo().startsWith("Margen Neto Operativo"))) {
+            okrRepository.save(ObjetivoEstrategicoOKR.builder()
+                    .empresa(emp).titulo("Margen Neto Operativo Sostenido")
+                    .area(ObjetivoEstrategicoOKR.AreaEstrategica.FINANZAS).trimestre("2026-Q4")
+                    .valorMeta(new BigDecimal("28.00")).valorActual(new BigDecimal("26.40"))
+                    .unidad("%").responsable("Gerencia Financiera").activo(true).build());
+        }
+        if (okrs.stream().noneMatch(o -> o.getTitulo().startsWith("Crecimiento Cartera"))) {
+            okrRepository.save(ObjetivoEstrategicoOKR.builder()
+                    .empresa(emp).titulo("Crecimiento Cartera Clientes Activos")
+                    .area(ObjetivoEstrategicoOKR.AreaEstrategica.CLIENTES).trimestre("2026-Q4")
+                    .valorMeta(new BigDecimal("40")).valorActual(new BigDecimal("36"))
+                    .unidad("UN").responsable("Equipo CRM & POS").activo(true).build());
+        }
     }
 
     private List<Sucursal> sembrarSucursales(Empresa emp) {
@@ -315,13 +397,35 @@ public class DataSeeder implements CommandLineRunner {
         if (productoRepository.findByEmpresaIdAndSku(emp.getId(), "INS-003" + suf).isEmpty()) {
             productoRepository.save(Producto.builder()
                     .empresa(emp).sku("INS-003" + suf).codigoBarras("7790001000036")
-                    .nombre(emp.isRealizaManufactura() ? "Chapa Acero Inoxidable 304 2mm" : "Impresora Térmica Fiscal 80mm POS")
-                    .descripcion(emp.isRealizaManufactura() ? "Insumo base para manufactura de gabinetes" : "Impresora de tickets ARCA USB/Red")
-                    .tipo(emp.isRealizaManufactura() ? Producto.TipoProducto.INSUMO : Producto.TipoProducto.MERCADERIA)
+                    .nombre(emp.isRealizaManufactura() ? "Chapa Acero Inoxidable 304 2mm" : "Rollo Etiquetas Térmicas ARCA x1000")
+                    .descripcion(emp.isRealizaManufactura() ? "Materia prima base para manufactura de gabinetes" : "Insumo operativo para etiquetado y despacho")
+                    .tipo(Producto.TipoProducto.INSUMO)
                     .unidadMedida(emp.isRealizaManufactura() ? "KG" : "UN")
                     .costoReposicion(new BigDecimal("95000.00")).precioVentaBase(new BigDecimal("148000.00"))
                     .alicuotaIva(new BigDecimal("21.00")).stockMinimoAlerta(new BigDecimal("8.00"))
                     .controlaLote(emp.isRealizaManufactura()).activo(true).build());
+        }
+        if (productoRepository.findByEmpresaIdAndSku(emp.getId(), "MP-005" + suf).isEmpty()) {
+            productoRepository.save(Producto.builder()
+                    .empresa(emp).sku("MP-005" + suf).codigoBarras("7790001000050")
+                    .nombre(emp.isRealizaManufactura() ? "Perfil Estructural Galvanizado 40x40" : "Cableado Estructurado UTP Cat6 Bobina 305m")
+                    .descripcion(emp.isRealizaManufactura() ? "Materia prima estructural para bastidores industriales" : "Insumo técnico para instalaciones empresariales")
+                    .tipo(Producto.TipoProducto.INSUMO)
+                    .unidadMedida(emp.isRealizaManufactura() ? "MT" : "UN")
+                    .costoReposicion(new BigDecimal("62000.00")).precioVentaBase(new BigDecimal("98000.00"))
+                    .alicuotaIva(new BigDecimal("21.00")).stockMinimoAlerta(new BigDecimal("15.00"))
+                    .controlaLote(true).activo(true).build());
+        }
+        if (productoRepository.findByEmpresaIdAndSku(emp.getId(), "MP-006" + suf).isEmpty()) {
+            productoRepository.save(Producto.builder()
+                    .empresa(emp).sku("MP-006" + suf).codigoBarras("7790001000067")
+                    .nombre(emp.isRealizaManufactura() ? "Pintura Epoxi Industrial Horno Negro" : "Kit Empaque Anti-Estático & Embalaje")
+                    .descripcion(emp.isRealizaManufactura() ? "Materia prima terminación superficial anticorrosiva" : "Insumo de embalaje y logística")
+                    .tipo(Producto.TipoProducto.INSUMO)
+                    .unidadMedida("KG")
+                    .costoReposicion(new BigDecimal("34000.00")).precioVentaBase(new BigDecimal("56000.00"))
+                    .alicuotaIva(new BigDecimal("21.00")).stockMinimoAlerta(new BigDecimal("20.00"))
+                    .controlaLote(true).activo(true).build());
         }
         if (emp.isRealizaManufactura() && productoRepository.findByEmpresaIdAndSku(emp.getId(), "TER-004" + suf).isEmpty()) {
             productoRepository.save(Producto.builder()
@@ -338,9 +442,15 @@ public class DataSeeder implements CommandLineRunner {
     private void sembrarStockYMovimientos(Empresa emp, List<Producto> productos, Deposito depCentral, Deposito depPlanta) {
         if (productos.isEmpty()) return;
 
-        // Existencias: el 2do producto queda con stock bajo (2 UN < mínimo 10) para activar alertas reales M54
-        BigDecimal[] cantidades = { new BigDecimal("14.000"), new BigDecimal("2.000"), new BigDecimal("28.000"), new BigDecimal("9.000") };
-        String[] ubicaciones = { "Pasillo A - Rack 1", "Pasillo B - Estante 3", "Sector Insumos C2", "Zona Despacho D1" };
+        // Existencias: el 2do producto y MP-006 quedan en alerta de stock bajo para ver alertas reales en Power BI / Materia Prima
+        BigDecimal[] cantidades = {
+                new BigDecimal("14.000"), new BigDecimal("2.000"), new BigDecimal("28.000"),
+                new BigDecimal("42.000"), new BigDecimal("12.000"), new BigDecimal("9.000")
+        };
+        String[] ubicaciones = {
+                "Pasillo A - Rack 1", "Pasillo B - Estante 3", "Sector Insumos C2",
+                "Zona Materias Primas M1", "Zona Químicos/Pintura M2", "Zona Despacho D1"
+        };
 
         for (int i = 0; i < productos.size(); i++) {
             Producto prod = productos.get(i);
