@@ -74,4 +74,9 @@ public class ComprobanteVenta {
     public enum TipoComprobante {
         PRESUPUESTO, PEDIDO, REMITO, FACTURA_A, FACTURA_B, FACTURA_C, NOTA_CREDITO, TICKET_POS
     }
+
+    @PreRemove
+    private void impedirEliminacionFiscal() {
+        throw new IllegalStateException("Violación de Inmutabilidad Fiscal: Un comprobante emitido no puede eliminarse; emita una Nota de Crédito.");
+    }
 }

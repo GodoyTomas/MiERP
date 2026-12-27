@@ -41,6 +41,9 @@ public class OrdenProduccion {
     @Column(nullable = false, length = 30)
     private String numeroOrden; // Ej: "OP-2026-0010"
 
+    @Column(length = 50)
+    private String numeroLoteGenerado; // Módulo 21: Trazabilidad de lote producido
+
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal cantidadPlanificada;
 

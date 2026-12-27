@@ -1,6 +1,7 @@
 package com.godoytomas.mierp.modules.sales;
 
 import com.godoytomas.mierp.core.audit.Auditable;
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -12,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -39,15 +41,14 @@ public class VentasController {
     }
 
     @GetMapping("/clientes")
-    public ResponseEntity<List<Cliente>> listarClientes(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(clienteRepository.findByEmpresaIdAndActivoTrue(empresaId));
+    public ResponseEntity<List<Cliente>> listarClientes() {
+        return ResponseEntity.ok(clienteRepository.findByEmpresaIdAndActivoTrue(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/clientes")
     @Auditable(modulo = "M08_CLIENTES_CTA_CTE", accion = "ALTA_CLIENTE")
-    public ResponseEntity<Cliente> crearCliente(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody Cliente cliente) {
+    public ResponseEntity<Cliente> crearCliente(@RequestBody Cliente cliente) {
+        Long empresaId = TenantContext.getEmpresaId();
         if (cliente.getRazonSocialNombre() == null || cliente.getRazonSocialNombre().isBlank()) {
             throw new IllegalArgumentException("La razón social o nombre del cliente es obligatorio.");
         }
@@ -58,9 +59,12 @@ public class VentasController {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
 
+        cliente.setId(null); // Prevenir Mass Assignment / sobrescritura cross-tenant
         cliente.setEmpresa(empresa);
         if (cliente.getCondicionIva() == null) cliente.setCondicionIva(Empresa.CondicionIva.RESPONSABLE_INSCRIPTO);
-        if (cliente.getLimiteCredito() == null) cliente.setLimiteCredito(BigDecimal.ZERO);
+        if (cliente.getLimiteCredito() == null || cliente.getLimiteCredito().compareTo(BigDecimal.ZERO) < 0) {
+            cliente.setLimiteCredito(BigDecimal.ZERO);
+        }
         if (cliente.getSaldoCuentaCorriente() == null) cliente.setSaldoCuentaCorriente(BigDecimal.ZERO);
         cliente.setActivo(true);
 
@@ -70,24 +74,47 @@ public class VentasController {
     @PostMapping("/facturar")
     @Auditable(modulo = "M09_FACTURACION_ARCA", accion = "EMITIR_COMPROBANTE_ARCA")
     public ResponseEntity<ComprobanteVenta> emitirFactura(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestBody ComprobanteVenta comprobante,
             @RequestParam(required = false) Long depositoId,
             @RequestParam(defaultValue = "false") boolean cuentaCorriente) {
-        return ResponseEntity.ok(facturacionService.emitirComprobante(empresaId, comprobante, depositoId, cuentaCorriente));
+        return ResponseEntity.ok(facturacionService.emitirComprobante(
+                TenantContext.getEmpresaId(), comprobante, depositoId, cuentaCorriente));
     }
 
     @PostMapping("/comprobantes/{comprobanteId}/nota-credito")
     @RequiereModulo(CodigoModulo.M09_FACTURACION_ARCA)
     @Auditable(modulo = "M09_FACTURACION_ARCA", accion = "EMITIR_NOTA_CREDITO")
-    public ResponseEntity<ComprobanteVenta> emitirNotaCredito(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @PathVariable Long comprobanteId) {
+    public ResponseEntity<ComprobanteVenta> emitirNotaCredito(@PathVariable Long comprobanteId) {
+        Long empresaId = TenantContext.getEmpresaId();
         ComprobanteVenta original = comprobanteRepository.findById(comprobanteId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Comprobante no encontrado: " + comprobanteId));
         if (!original.getEmpresa().getId().equals(empresaId)) {
             throw new IllegalArgumentException("El comprobante no pertenece a la empresa activa.");
         }
+        if (original.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO) {
+            throw new IllegalStateException("No se puede emitir una Nota de Crédito sobre otra Nota de Crédito.");
+        }
+        if (original.getTipo() == ComprobanteVenta.TipoComprobante.PRESUPUESTO
+                || original.getTipo() == ComprobanteVenta.TipoComprobante.PEDIDO) {
+            throw new IllegalStateException("Solo se puede emitir Nota de Crédito sobre comprobantes fiscales facturados.");
+        }
+
+        // Clonar ítems para que Inventario reponga el stock automáticamente al emitir la NC
+        List<DetalleComprobanteVenta> itemsNc = new ArrayList<>();
+        if (original.getItems() != null) {
+            for (DetalleComprobanteVenta det : original.getItems()) {
+                itemsNc.add(DetalleComprobanteVenta.builder()
+                        .producto(det.getProducto())
+                        .cantidad(det.getCantidad())
+                        .precioUnitario(det.getPrecioUnitario())
+                        .porcentajeDescuento(det.getPorcentajeDescuento())
+                        .build());
+            }
+        }
+
+        boolean acreditarCtaCte = original.getCliente() != null
+                && original.getCliente().getSaldoCuentaCorriente() != null
+                && original.getCliente().getSaldoCuentaCorriente().compareTo(BigDecimal.ZERO) > 0;
 
         ComprobanteVenta nc = ComprobanteVenta.builder()
                 .sucursal(original.getSucursal())
@@ -95,28 +122,27 @@ public class VentasController {
                 .tipo(ComprobanteVenta.TipoComprobante.NOTA_CREDITO)
                 .puntoVenta(original.getPuntoVenta())
                 .subtotalNeto(original.getSubtotalNeto())
+                .items(itemsNc)
                 .build();
 
-        return ResponseEntity.ok(facturacionService.emitirComprobante(empresaId, nc, null, false));
+        return ResponseEntity.ok(facturacionService.emitirComprobante(empresaId, nc, null, acreditarCtaCte));
     }
 
     @GetMapping("/comprobantes")
-    public ResponseEntity<List<ComprobanteVenta>> listarComprobantes(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(comprobanteRepository.findByEmpresaIdOrderByFechaEmisionDesc(empresaId));
+    public ResponseEntity<List<ComprobanteVenta>> listarComprobantes() {
+        return ResponseEntity.ok(comprobanteRepository.findByEmpresaIdOrderByFechaEmisionDesc(TenantContext.getEmpresaId()));
     }
 
     @GetMapping("/comprobantes/{comprobanteId}/qr-arca")
     @RequiereModulo(CodigoModulo.M09_FACTURACION_ARCA)
-    public ResponseEntity<Map<String, Object>> obtenerQrArca(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @PathVariable Long comprobanteId) {
-        return ResponseEntity.ok(arcaFiscalService.generarQrOficialArca(empresaId, comprobanteId));
+    public ResponseEntity<Map<String, Object>> obtenerQrArca(@PathVariable Long comprobanteId) {
+        return ResponseEntity.ok(arcaFiscalService.generarQrOficialArca(TenantContext.getEmpresaId(), comprobanteId));
     }
 
     @GetMapping(value = "/libro-iva-digital", produces = "text/csv")
     @RequiereModulo(CodigoModulo.M31_IMPUESTOS)
-    public ResponseEntity<String> descargarLibroIvaDigital(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        String csv = arcaFiscalService.exportarLibroIvaVentasCsv(empresaId);
+    public ResponseEntity<String> descargarLibroIvaDigital() {
+        String csv = arcaFiscalService.exportarLibroIvaVentasCsv(TenantContext.getEmpresaId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"libro-iva-ventas-arca.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))

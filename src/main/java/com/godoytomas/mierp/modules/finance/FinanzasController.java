@@ -2,6 +2,7 @@ package com.godoytomas.mierp.modules.finance;
 
 import com.godoytomas.mierp.core.audit.Auditable;
 import com.godoytomas.mierp.core.security.AntiFraudeService;
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -57,27 +58,27 @@ public class FinanzasController {
 
     @GetMapping("/plan-cuentas")
     @RequiereModulo(CodigoModulo.M26_CONTABILIDAD_GENERAL)
-    public ResponseEntity<List<CuentaContable>> listarPlanCuentas(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(cuentaRepository.findByEmpresaIdOrderByCodigoAsc(empresaId));
+    public ResponseEntity<List<CuentaContable>> listarPlanCuentas() {
+        return ResponseEntity.ok(cuentaRepository.findByEmpresaIdOrderByCodigoAsc(TenantContext.getEmpresaId()));
     }
 
     @GetMapping("/libro-diario")
     @RequiereModulo(CodigoModulo.M26_CONTABILIDAD_GENERAL)
-    public ResponseEntity<List<AsientoContable>> consultarLibroDiario(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(asientoRepository.findByEmpresaIdOrderByFechaContableDesc(empresaId));
+    public ResponseEntity<List<AsientoContable>> consultarLibroDiario() {
+        return ResponseEntity.ok(asientoRepository.findByEmpresaIdOrderByFechaContableDesc(TenantContext.getEmpresaId()));
     }
 
     @GetMapping(value = "/libro-diario/export-csv", produces = "text/csv")
     @RequiereModulo(CodigoModulo.M26_CONTABILIDAD_GENERAL)
-    public ResponseEntity<String> exportarLibroDiarioCsv(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        List<AsientoContable> asientos = asientoRepository.findByEmpresaIdOrderByFechaContableDesc(empresaId);
+    public ResponseEntity<String> exportarLibroDiarioCsv() {
+        List<AsientoContable> asientos = asientoRepository.findByEmpresaIdOrderByFechaContableDesc(TenantContext.getEmpresaId());
         StringBuilder sb = new StringBuilder();
         sb.append("ID;Fecha;Concepto;Comprobante_Origen;Automatico;Total_Debe;Total_Haber\n");
         for (AsientoContable a : asientos) {
             sb.append(a.getId()).append(';')
                     .append(a.getFechaContable()).append(';')
-                    .append(a.getConcepto() != null ? a.getConcepto().replace(";", ",") : "").append(';')
-                    .append(a.getComprobanteOrigen() != null ? a.getComprobanteOrigen() : "").append(';')
+                    .append(antiFraudeService.sanitizarCeldaCsv(a.getConcepto())).append(';')
+                    .append(antiFraudeService.sanitizarCeldaCsv(a.getComprobanteOrigen())).append(';')
                     .append(a.isAutomatico() ? "SI" : "NO").append(';')
                     .append(a.getTotalDebe()).append(';')
                     .append(a.getTotalHaber()).append('\n');
@@ -91,11 +92,11 @@ public class FinanzasController {
     @PostMapping("/asientos")
     @RequiereModulo(CodigoModulo.M26_CONTABILIDAD_GENERAL)
     @Auditable(modulo = "M26_CONTABILIDAD_GENERAL", accion = "ASIENTO_MANUAL")
-    public ResponseEntity<AsientoContable> crearAsientoManual(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody AsientoContable asiento) {
+    public ResponseEntity<AsientoContable> crearAsientoManual(@RequestBody AsientoContable asiento) {
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+        asiento.setId(null); // Prevenir Mass Assignment
         asiento.setEmpresa(empresa);
         asiento.setAutomatico(false);
         return ResponseEntity.ok(contabilidadService.registrarAsiento(asiento));
@@ -103,22 +104,19 @@ public class FinanzasController {
 
     @GetMapping("/tesoreria/movimientos")
     @RequiereModulo(CodigoModulo.M27_TESORERIA)
-    public ResponseEntity<List<MovimientoTesoreria>> listarFlujoFondos(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(tesoreriaRepository.findByEmpresaIdOrderByFechaMovimientoDesc(empresaId));
+    public ResponseEntity<List<MovimientoTesoreria>> listarFlujoFondos() {
+        return ResponseEntity.ok(tesoreriaRepository.findByEmpresaIdOrderByFechaMovimientoDesc(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/tesoreria/movimientos")
     @RequiereModulo(CodigoModulo.M27_TESORERIA)
     @Auditable(modulo = "M27_TESORERIA", accion = "MOVIMIENTO_TESORERIA")
-    public ResponseEntity<MovimientoTesoreria> registrarCobroOPago(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody MovimientoTesoreria movimiento) {
+    public ResponseEntity<MovimientoTesoreria> registrarCobroOPago(@RequestBody MovimientoTesoreria movimiento) {
+        Long empresaId = TenantContext.getEmpresaId();
         antiFraudeService.validarMontoOperacion(empresaId, "TESORERIA_" + movimiento.getTipoFlujo(), movimiento.getMonto());
         if (movimiento.getReferenciaExterna() != null && !movimiento.getReferenciaExterna().isBlank()) {
             String refNorm = movimiento.getReferenciaExterna().trim();
-            boolean duplicado = tesoreriaRepository.findByEmpresaIdOrderByFechaMovimientoDesc(empresaId).stream()
-                    .anyMatch(m -> refNorm.equalsIgnoreCase(m.getReferenciaExterna()));
-            if (duplicado) {
+            if (tesoreriaRepository.existsByEmpresaIdAndReferenciaExternaIgnoreCase(empresaId, refNorm)) {
                 throw new IllegalStateException("Escudo Anti-Fraude: Ya existe un movimiento de tesorería con la referencia externa '" + refNorm + "'.");
             }
             movimiento.setReferenciaExterna(refNorm);
@@ -126,9 +124,17 @@ public class FinanzasController {
 
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+        movimiento.setId(null); // Prevenir Mass Assignment
         movimiento.setEmpresa(empresa);
 
-        if (movimiento.getSucursal() == null || movimiento.getSucursal().getId() == null) {
+        if (movimiento.getSucursal() != null && movimiento.getSucursal().getId() != null) {
+            Sucursal suc = sucursalRepository.findById(movimiento.getSucursal().getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Sucursal no encontrada."));
+            if (!suc.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("La sucursal indicada no pertenece a la empresa activa.");
+            }
+            movimiento.setSucursal(suc);
+        } else {
             Sucursal sucursal = sucursalRepository.findByEmpresaId(empresaId).stream()
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException("La empresa no posee sucursales configuradas."));
@@ -144,28 +150,27 @@ public class FinanzasController {
     @RequiereModulo(CodigoModulo.M28_CAJA_BANCOS)
     @Auditable(modulo = "M28_CAJA_BANCOS", accion = "CONCILIACION_BANCARIA")
     public ResponseEntity<Map<String, Object>> conciliarExtractoBancario(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestBody List<ConciliacionBancariaService.LineaExtractoDTO> lineasBanco) {
-        return ResponseEntity.ok(conciliacionService.conciliarExtracto(empresaId, lineasBanco));
+        return ResponseEntity.ok(conciliacionService.conciliarExtracto(TenantContext.getEmpresaId(), lineasBanco));
     }
 
     @GetMapping("/cotizaciones")
     @RequiereModulo(CodigoModulo.M27_TESORERIA)
-    public ResponseEntity<List<CotizacionMoneda>> listarCotizaciones(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(cotizacionRepository.findByEmpresaIdOrderByFechaVigenciaDesc(empresaId));
+    public ResponseEntity<List<CotizacionMoneda>> listarCotizaciones() {
+        return ResponseEntity.ok(cotizacionRepository.findByEmpresaIdOrderByFechaVigenciaDesc(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/cotizaciones")
     @RequiereModulo(CodigoModulo.M27_TESORERIA)
     @Auditable(modulo = "M27_TESORERIA", accion = "ACTUALIZAR_COTIZACION_MONEDA")
-    public ResponseEntity<CotizacionMoneda> registrarCotizacion(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody CotizacionMoneda cotizacion) {
+    public ResponseEntity<CotizacionMoneda> registrarCotizacion(@RequestBody CotizacionMoneda cotizacion) {
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
         if (cotizacion.getValorVenta() == null || cotizacion.getValorVenta().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El valor de venta de la cotización debe ser mayor a cero.");
         }
+        cotizacion.setId(null); // Prevenir Mass Assignment
         cotizacion.setEmpresa(empresa);
         if (cotizacion.getMonedaOrigen() == null || cotizacion.getMonedaOrigen().isBlank()) cotizacion.setMonedaOrigen("USD");
         if (cotizacion.getMonedaDestino() == null || cotizacion.getMonedaDestino().isBlank()) cotizacion.setMonedaDestino("ARS");
@@ -178,10 +183,10 @@ public class FinanzasController {
     @GetMapping("/cotizaciones/convertir")
     @RequiereModulo(CodigoModulo.M27_TESORERIA)
     public ResponseEntity<Map<String, Object>> convertirMoneda(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestParam BigDecimal monto,
             @RequestParam(defaultValue = "USD") String moneda,
             @RequestParam(defaultValue = "BNA_OFICIAL") String tipoCambio) {
+        Long empresaId = TenantContext.getEmpresaId();
         BigDecimal tasa = cotizacionRepository
                 .findTopByEmpresaIdAndMonedaOrigenAndTipoCambioOrderByFechaVigenciaDesc(empresaId, moneda.toUpperCase(), tipoCambio.toUpperCase())
                 .map(CotizacionMoneda::getValorVenta)

@@ -7,4 +7,5 @@ import java.util.List;
 @Repository
 public interface MovimientoTesoreriaRepository extends JpaRepository<MovimientoTesoreria, Long> {
     List<MovimientoTesoreria> findByEmpresaIdOrderByFechaMovimientoDesc(Long empresaId);
+    boolean existsByEmpresaIdAndReferenciaExternaIgnoreCase(Long empresaId, String referenciaExterna);
 }

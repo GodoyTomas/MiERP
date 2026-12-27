@@ -68,6 +68,7 @@ public class MovimientoStock {
     public enum TipoMovimiento {
         INGRESO_COMPRA,
         EGRESO_VENTA,
+        DEVOLUCION_VENTA,
         TRANSFERENCIA_ENTRADA,
         TRANSFERENCIA_SALIDA,
         AJUSTE_INVENTARIO_POSITIVO,

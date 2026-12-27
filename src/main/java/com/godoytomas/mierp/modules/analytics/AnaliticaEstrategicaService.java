@@ -733,18 +733,81 @@ public class AnaliticaEstrategicaService {
     }
 
     // =========================================================================
-    // 6. SNAPSHOT EN VIVO DEL MES + EXPORTACIÓN CSV EJECUTIVA
+    // 6. SNAPSHOT EN VIVO DEL MES (FILTRADO AL MES ACTUAL) + DYNAMIC PRICING IA
     // =========================================================================
+    @Transactional(readOnly = true)
+    public Map<String, Object> calcularDynamicPricingIa(Long empresaId, BigDecimal variacionDolarPct, BigDecimal margenObjetivoPct) {
+        double varUsd = variacionDolarPct != null ? variacionDolarPct.doubleValue() : 10.0;
+        double margenObj = margenObjetivoPct != null ? Math.max(5.0, Math.min(85.0, margenObjetivoPct.doubleValue())) : 35.0;
+        double factorUsd = 1.0 + (varUsd / 100.0);
+
+        List<Producto> productos = productoRepository.findByEmpresaIdAndActivoTrue(empresaId);
+        List<Map<String, Object>> sugerencias = new ArrayList<>();
+        int enRiesgoPerdida = 0;
+        double ingresoAdicionalMensual = 0;
+
+        for (Producto p : productos) {
+            double costoActual = nz(p.getCostoReposicion()).doubleValue();
+            double precioActual = nz(p.getPrecioVentaBase()).doubleValue();
+            if (costoActual <= 0 && precioActual <= 0) continue;
+
+            double costoProyectado = costoActual * factorUsd;
+            double precioSugerido = costoProyectado > 0
+                    ? costoProyectado / (1.0 - (margenObj / 100.0))
+                    : precioActual * factorUsd;
+            double margenActualPct = precioActual > 0 ? ((precioActual - costoActual) / precioActual) * 100.0 : 0;
+            double deltaPct = precioActual > 0 ? ((precioSugerido - precioActual) / precioActual) * 100.0 : 0;
+
+            String alerta = precioActual < costoProyectado
+                    ? "PERDIDA_REPOSICION"
+                    : (margenActualPct < (margenObj - 5.0) ? "MARGEN_EROSIONADO" : "OPTIMO");
+            if (!"OPTIMO".equals(alerta)) {
+                enRiesgoPerdida++;
+                if (precioSugerido > precioActual) {
+                    ingresoAdicionalMensual += (precioSugerido - precioActual) * 5.0;
+                }
+            }
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("productoId", p.getId());
+            row.put("sku", p.getSku());
+            row.put("nombre", p.getNombre());
+            row.put("tipo", p.getTipo().name());
+            row.put("costoActual", bd(costoActual));
+            row.put("costoProyectadoUsd", bd(costoProyectado));
+            row.put("precioActual", bd(precioActual));
+            row.put("precioSugeridoIa", bd(Math.ceil(precioSugerido / 100.0) * 100.0));
+            row.put("margenActualPct", bd1(margenActualPct));
+            row.put("ajusteSugeridoPct", bd1(deltaPct));
+            row.put("estadoPrecio", alerta);
+            sugerencias.add(row);
+        }
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("variacionDolarAplicadaPct", bd1(varUsd));
+        resp.put("margenObjetivoPct", bd1(margenObj));
+        resp.put("totalProductosAnalizados", sugerencias.size());
+        resp.put("productosEnRiesgo", enRiesgoPerdida);
+        resp.put("impactoEstimadoMensual", bd(ingresoAdicionalMensual));
+        resp.put("sugerencias", sugerencias);
+        return resp;
+    }
+
     @Transactional
     public MetricaEvolucionMensual capturarSnapshotMesActual(Long empresaId) {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
-        String periodo = YearMonth.now().toString();
+        YearMonth mesActual = YearMonth.now();
+        String periodo = mesActual.toString();
 
-        List<ComprobanteVenta> ventas = ventaRepository.findByEmpresaIdOrderByFechaEmisionDesc(empresaId);
-        BigDecimal totalVentas = ventas.stream()
+        // Filtrar SOLO comprobantes fiscales emitidos dentro del mes en curso (evita sumar histórico completo)
+        List<ComprobanteVenta> ventasMes = ventaRepository.findByEmpresaIdOrderByFechaEmisionDesc(empresaId).stream()
                 .filter(v -> v.getTipo() != ComprobanteVenta.TipoComprobante.PRESUPUESTO
                         && v.getTipo() != ComprobanteVenta.TipoComprobante.PEDIDO)
+                .filter(v -> v.getFechaEmision() != null && YearMonth.from(v.getFechaEmision()).equals(mesActual))
+                .toList();
+
+        BigDecimal totalVentas = ventasMes.stream()
                 .map(v -> v.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO
                         ? nz(v.getTotalFinal()).negate() : nz(v.getTotalFinal()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -756,8 +819,8 @@ public class AnaliticaEstrategicaService {
         BigDecimal margen = totalVentas.compareTo(BigDecimal.ZERO) > 0
                 ? utilidad.multiply(new BigDecimal("100")).divide(totalVentas, 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
-        BigDecimal ticket = ventas.isEmpty() ? BigDecimal.ZERO
-                : totalVentas.divide(BigDecimal.valueOf(ventas.size()), 2, RoundingMode.HALF_UP);
+        BigDecimal ticket = ventasMes.isEmpty() ? BigDecimal.ZERO
+                : totalVentas.divide(BigDecimal.valueOf(ventasMes.size()), 2, RoundingMode.HALF_UP);
 
         MetricaEvolucionMensual reg = evolucionRepository.findByEmpresaIdAndPeriodoAnioMes(empresaId, periodo)
                 .orElseGet(() -> MetricaEvolucionMensual.builder().empresa(empresa).periodoAnioMes(periodo).build());

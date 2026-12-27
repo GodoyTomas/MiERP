@@ -1,6 +1,8 @@
 package com.godoytomas.mierp.modules.finance;
 
+import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
 import com.godoytomas.mierp.core.tenant.Empresa;
+import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,11 +15,14 @@ public class ContabilidadService {
 
     private final AsientoContableRepository asientoRepository;
     private final CuentaContableRepository cuentaRepository;
+    private final BovedaCriptograficaService bovedaService;
 
     public ContabilidadService(AsientoContableRepository asientoRepository,
-                               CuentaContableRepository cuentaRepository) {
+                               CuentaContableRepository cuentaRepository,
+                               BovedaCriptograficaService bovedaService) {
         this.asientoRepository = asientoRepository;
         this.cuentaRepository = cuentaRepository;
+        this.bovedaService = bovedaService;
     }
 
     @Transactional
@@ -25,24 +30,44 @@ public class ContabilidadService {
         if (asiento.getRenglones() == null || asiento.getRenglones().isEmpty()) {
             throw new IllegalArgumentException("El asiento contable debe contener al menos un renglón.");
         }
+        if (asiento.getEmpresa() == null || asiento.getEmpresa().getId() == null) {
+            throw new IllegalArgumentException("El asiento contable debe pertenecer a una empresa válida.");
+        }
+        Long empresaId = asiento.getEmpresa().getId();
+        asiento.setId(null);
 
         BigDecimal sumaDebe = BigDecimal.ZERO;
         BigDecimal sumaHaber = BigDecimal.ZERO;
 
         for (RenglonAsiento renglon : asiento.getRenglones()) {
+            renglon.setId(null);
             renglon.setAsiento(asiento);
+
+            // Validar que la cuenta contable pertenezca al mismo tenant
+            if (renglon.getCuenta() == null || renglon.getCuenta().getId() == null) {
+                throw new IllegalArgumentException("Cada renglón del asiento debe especificar una cuenta contable válida.");
+            }
+            CuentaContable cuenta = cuentaRepository.findById(renglon.getCuenta().getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Cuenta contable no encontrada: " + renglon.getCuenta().getId()));
+            if (!cuenta.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("La cuenta contable #" + cuenta.getId() + " no pertenece a la empresa activa.");
+            }
+            renglon.setCuenta(cuenta);
+
             BigDecimal debe = renglon.getDebe() != null ? renglon.getDebe() : BigDecimal.ZERO;
             BigDecimal haber = renglon.getHaber() != null ? renglon.getHaber() : BigDecimal.ZERO;
+            if (debe.compareTo(BigDecimal.ZERO) < 0 || haber.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Los importes de Debe y Haber no pueden ser negativos.");
+            }
             renglon.setDebe(debe);
             renglon.setHaber(haber);
             sumaDebe = sumaDebe.add(debe);
             sumaHaber = sumaHaber.add(haber);
         }
 
-        // Regla de oro de la Partida Doble: El Debe tiene que ser exactamente igual al Haber
-        if (sumaDebe.compareTo(sumaHaber) != 0) {
+        if (sumaDebe.compareTo(sumaHaber) != 0 || sumaDebe.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalStateException(
-                    "Asiento desbalanceado: Total Debe (" + sumaDebe + ") no coincide con Total Haber (" + sumaHaber + ")."
+                    "Asiento desbalanceado o en cero: Total Debe (" + sumaDebe + ") vs Total Haber (" + sumaHaber + ")."
             );
         }
 
@@ -54,10 +79,11 @@ public class ContabilidadService {
         }
         asiento.setTotalDebe(sumaDebe);
         asiento.setTotalHaber(sumaHaber);
-        return asientoRepository.save(asiento);
+        AsientoContable guardado = asientoRepository.save(asiento);
+        bovedaService.sellarAsientoContable(guardado);
+        return guardado;
     }
 
-    // Obtiene una cuenta contable estándar o la crea automáticamente si la empresa aún no cargó su plan
     @Transactional
     public CuentaContable obtenerOCrearCuenta(Empresa empresa, String codigo, String nombre, CuentaContable.TipoCuenta tipo) {
         return cuentaRepository.findByEmpresaIdAndCodigo(empresa.getId(), codigo)

@@ -2,10 +2,20 @@ package com.godoytomas.mierp.core.tenant;
 
 import com.godoytomas.mierp.core.audit.AuditoriaService;
 import com.godoytomas.mierp.core.audit.RegistroAuditoriaRepository;
+import com.godoytomas.mierp.core.security.AprobacionProcesoCritico;
+import com.godoytomas.mierp.core.security.AprobacionProcesoCriticoRepository;
+import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
 import com.godoytomas.mierp.core.security.Rol;
 import com.godoytomas.mierp.core.security.RolRepository;
+import com.godoytomas.mierp.core.security.SelloCriptograficoRepository;
 import com.godoytomas.mierp.core.security.Usuario;
 import com.godoytomas.mierp.core.security.UsuarioRepository;
+import com.godoytomas.mierp.modules.verticals.CajaPosTurno;
+import com.godoytomas.mierp.modules.verticals.CajaPosTurnoRepository;
+import com.godoytomas.mierp.modules.verticals.HojaRutaEntrega;
+import com.godoytomas.mierp.modules.verticals.HojaRutaEntregaRepository;
+import com.godoytomas.mierp.modules.verticals.ProyectoServicio;
+import com.godoytomas.mierp.modules.verticals.ProyectoServicioRepository;
 import com.godoytomas.mierp.modules.analytics.MetricaEvolucionMensual;
 import com.godoytomas.mierp.modules.analytics.MetricaEvolucionMensualRepository;
 import com.godoytomas.mierp.modules.analytics.ObjetivoEstrategicoOKR;
@@ -105,6 +115,12 @@ public class DataSeeder implements CommandLineRunner {
     private final RegistroAuditoriaRepository auditoriaRepository;
     private final MetricaEvolucionMensualRepository evolucionRepository;
     private final ObjetivoEstrategicoOKRRepository okrRepository;
+    private final BovedaCriptograficaService bovedaService;
+    private final SelloCriptograficoRepository selloRepository;
+    private final AprobacionProcesoCriticoRepository aprobacionProcesoRepository;
+    private final ProyectoServicioRepository proyectoServicioRepository;
+    private final CajaPosTurnoRepository cajaPosTurnoRepository;
+    private final HojaRutaEntregaRepository hojaRutaEntregaRepository;
 
     public DataSeeder(EmpresaRepository empresaRepository,
                       SucursalRepository sucursalRepository,
@@ -136,7 +152,13 @@ public class DataSeeder implements CommandLineRunner {
                       AuditoriaService auditoriaService,
                       RegistroAuditoriaRepository auditoriaRepository,
                       MetricaEvolucionMensualRepository evolucionRepository,
-                      ObjetivoEstrategicoOKRRepository okrRepository) {
+                      ObjetivoEstrategicoOKRRepository okrRepository,
+                      BovedaCriptograficaService bovedaService,
+                      SelloCriptograficoRepository selloRepository,
+                      AprobacionProcesoCriticoRepository aprobacionProcesoRepository,
+                      ProyectoServicioRepository proyectoServicioRepository,
+                      CajaPosTurnoRepository cajaPosTurnoRepository,
+                      HojaRutaEntregaRepository hojaRutaEntregaRepository) {
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
         this.configuradorModulos = configuradorModulos;
@@ -168,6 +190,12 @@ public class DataSeeder implements CommandLineRunner {
         this.auditoriaRepository = auditoriaRepository;
         this.evolucionRepository = evolucionRepository;
         this.okrRepository = okrRepository;
+        this.bovedaService = bovedaService;
+        this.selloRepository = selloRepository;
+        this.aprobacionProcesoRepository = aprobacionProcesoRepository;
+        this.proyectoServicioRepository = proyectoServicioRepository;
+        this.cajaPosTurnoRepository = cajaPosTurnoRepository;
+        this.hojaRutaEntregaRepository = hojaRutaEntregaRepository;
     }
 
     @Override
@@ -213,9 +241,39 @@ public class DataSeeder implements CommandLineRunner {
             return empresaRepository.save(nueva);
         });
 
-        // Asegurar que la Gran Empresa tenga sincronizados los 66 módulos si existía de un arranque anterior
-        if (industrial.getModulosActivos().size() < CodigoModulo.values().length) {
+        // Asegurar Vertical, Plan y módulos actualizados en ambas empresas
+        boolean pymeCambio = false;
+        if (pyme.getVertical() == null) {
+            pyme.setVertical(Empresa.VerticalEmpresa.COMERCIO_RETAIL);
+            pymeCambio = true;
+        }
+        if (pyme.getPlanComercial() == null) {
+            pyme.setPlanComercial(Empresa.PlanComercial.PRO);
+            pymeCambio = true;
+        }
+        if (!pyme.getModulosActivos().contains(CodigoModulo.M59_SEGURIDAD_AVANZADA)) {
+            configuradorModulos.autoconfigurarModulos(pyme);
+            pymeCambio = true;
+        }
+        if (pymeCambio) {
+            pyme = empresaRepository.save(pyme);
+        }
+
+        boolean indCambio = false;
+        if (industrial.getVertical() == null) {
+            industrial.setVertical(Empresa.VerticalEmpresa.INDUSTRIA_MANUFACTURA);
+            indCambio = true;
+        }
+        if (industrial.getPlanComercial() == null) {
+            industrial.setPlanComercial(Empresa.PlanComercial.ENTERPRISE_AI);
+            indCambio = true;
+        }
+        if (industrial.getModulosActivos().contains(CodigoModulo.M64_APLICACION_MOVIL)
+                || industrial.getModulosActivos().size() < 60) {
             configuradorModulos.autoconfigurarModulos(industrial);
+            indCambio = true;
+        }
+        if (indCambio) {
             industrial = empresaRepository.save(industrial);
         }
 
@@ -266,6 +324,109 @@ public class DataSeeder implements CommandLineRunner {
 
         // --- K. ANALÍTICA 360°: 6 MESES DE EVOLUCIÓN HISTÓRICA + 3 OBJETIVOS OKR ---
         sembrarEvolucionYOkrs(emp, netoBase);
+
+        // --- L. BÓVEDA ZERO-TRUST: SELLADO Ed25519 DE DOCUMENTOS & PROCESOS CUATRO OJOS ---
+        sembrarBovedaYProcesosCriticos(emp, dominioEmail);
+
+        // --- M. HUB MULTI-VERTICAL FUTURISTA (PROYECTOS/ABONOS, CAJA POS 3.0, LOGÍSTICA POD Ed25519) ---
+        sembrarVerticalesFuturistas(emp, dominioEmail);
+    }
+
+    private void sembrarVerticalesFuturistas(Empresa emp, String dominioEmail) {
+        if (proyectoServicioRepository.findByEmpresaIdAndActivoTrueOrderByIdDesc(emp.getId()).isEmpty()) {
+            proyectoServicioRepository.save(ProyectoServicio.builder()
+                    .empresa(emp)
+                    .nombreProyecto("Implementación ERP + Integración E-Commerce")
+                    .clienteNombre("Distribuidora Litoral S.R.L.")
+                    .modalidad(ProyectoServicio.ModalidadFacturacion.PROYECTO_CERRADO)
+                    .presupuestoAcordado(new BigDecimal("3400000.00"))
+                    .horasImputadas(new BigDecimal("68.5"))
+                    .costoHoraInterno(new BigDecimal("21000.00"))
+                    .avancePorcentaje(72)
+                    .indiceAjuste("USD_MEP")
+                    .activo(true)
+                    .build());
+            proyectoServicioRepository.save(ProyectoServicio.builder()
+                    .empresa(emp)
+                    .nombreProyecto("Abono Mensual Soporte & Evolución Cloud")
+                    .clienteNombre("Constructora Misiones S.A.")
+                    .modalidad(ProyectoServicio.ModalidadFacturacion.ABONO_RECURRENTE)
+                    .presupuestoAcordado(new BigDecimal("950000.00"))
+                    .horasImputadas(new BigDecimal("18.0"))
+                    .costoHoraInterno(new BigDecimal("18000.00"))
+                    .avancePorcentaje(100)
+                    .indiceAjuste("IPC")
+                    .activo(true)
+                    .build());
+        }
+
+        if (cajaPosTurnoRepository.findByEmpresaIdOrderByIdDesc(emp.getId()).isEmpty()) {
+            cajaPosTurnoRepository.save(CajaPosTurno.builder()
+                    .empresa(emp)
+                    .cajero("ventas@" + dominioEmail)
+                    .saldoApertura(new BigDecimal("85000.00"))
+                    .totalVentasEfectivo(new BigDecimal("342500.00"))
+                    .totalVentasDigitales(new BigDecimal("618900.00"))
+                    .estado(CajaPosTurno.EstadoCaja.ABIERTA)
+                    .fechaApertura(LocalDateTime.now().minusHours(4))
+                    .build());
+        }
+
+        if (hojaRutaEntregaRepository.findByEmpresaIdOrderByIdDesc(emp.getId()).isEmpty()) {
+            hojaRutaEntregaRepository.save(HojaRutaEntrega.builder()
+                    .empresa(emp)
+                    .codigoRuta("RUTA-NEA-01")
+                    .destinatario("Distribuidora Litoral S.R.L.")
+                    .direccionZona("Av. Uruguay 4120, Posadas")
+                    .vehiculoChofer("Iveco Daily #2 — Carlos Benítez")
+                    .kilometrosEstimados(new BigDecimal("18.50"))
+                    .estado(HojaRutaEntrega.EstadoEntrega.EN_CAMINO)
+                    .build());
+
+            String podSig = bovedaService.firmarEd25519(emp.getId() + "|POD|RUTA-NEA-02|Constructora Misiones S.A.|Juan Silva DNI 34998123");
+            hojaRutaEntregaRepository.save(HojaRutaEntrega.builder()
+                    .empresa(emp)
+                    .codigoRuta("RUTA-NEA-02")
+                    .destinatario("Constructora Misiones S.A.")
+                    .direccionZona("Parque Industrial Posadas Lote 14")
+                    .vehiculoChofer("Sprinter #1 — Marcos Duarte")
+                    .kilometrosEstimados(new BigDecimal("26.00"))
+                    .estado(HojaRutaEntrega.EstadoEntrega.ENTREGADA_POD_ED25519)
+                    .receptorDniNombre("Juan Silva (DNI 34.998.123)")
+                    .firmaPodEd25519(podSig)
+                    .fechaEntrega(LocalDateTime.now().minusHours(2))
+                    .build());
+        }
+    }
+
+    private void sembrarBovedaYProcesosCriticos(Empresa emp, String dominioEmail) {
+        // Optimización arranque Filess.io: solo re-sella si está vacía o rotó la clave maestra Ed25519 HKDF
+        bovedaService.migrarSiCambioClaveMaestra(emp.getId());
+
+        if (aprobacionProcesoRepository.findByEmpresaIdOrderByIdDesc(emp.getId()).isEmpty()) {
+            String adminEmail = "admin@" + dominioEmail;
+            String cfoEmail = "cfo@" + dominioEmail;
+
+            bovedaService.solicitarProcesoCritico(
+                    emp.getId(),
+                    "TRANSFERENCIA_ALTO_MONTO",
+                    "Pago extraordinario de importación a proveedor Siderúrgica Sur S.A.",
+                    new BigDecimal("4850000.00"),
+                    adminEmail
+            );
+
+            AprobacionProcesoCritico aprobada = bovedaService.solicitarProcesoCritico(
+                    emp.getId(),
+                    "MODIFICACION_LIMITE_CREDITO",
+                    "Ampliación límite de crédito Distribuidora Litoral S.R.L. a $7.500.000",
+                    new BigDecimal("7500000.00"),
+                    cfoEmail
+            );
+            bovedaService.decidirProcesoCuatroOjos(
+                    emp.getId(), aprobada.getId(), adminEmail, "MiERP2026!", true,
+                    "Aprobado con doble control gerencial y firma digital Ed25519"
+            );
+        }
     }
 
     private void sembrarEvolucionYOkrs(Empresa emp, BigDecimal netoBase) {
@@ -982,17 +1143,17 @@ public class DataSeeder implements CommandLineRunner {
                                 CodigoModulo.M10_PUNTO_DE_VENTA_POS, CodigoModulo.M18_INVENTARIO_STOCK)))
                         .activo(true).build()));
 
-        if (rolRepository.findByEmpresaIdAndNombre(emp.getId(), "CONTADOR").isEmpty()) {
-            rolRepository.save(Rol.builder()
-                    .empresa(emp).nombre("CONTADOR").descripcion("Estudio Contable — Libro Diario, IVA y Sueldos")
-                    .modulosPermitidos(new HashSet<>(EnumSet.of(
-                            CodigoModulo.M01_DASHBOARD_PRINCIPAL, CodigoModulo.M26_CONTABILIDAD_GENERAL,
-                            CodigoModulo.M27_TESORERIA, CodigoModulo.M28_CAJA_BANCOS,
-                            CodigoModulo.M31_IMPUESTOS, CodigoModulo.M35_LIQUIDACION_SUELDOS)))
-                    .activo(true).build());
-        }
+        Rol rolContador = rolRepository.findByEmpresaIdAndNombre(emp.getId(), "CONTADOR")
+                .orElseGet(() -> rolRepository.save(Rol.builder()
+                        .empresa(emp).nombre("CONTADOR").descripcion("Estudio Contable / CFO — Libro Diario, IVA, Sueldos y Doble Control")
+                        .modulosPermitidos(new HashSet<>(EnumSet.of(
+                                CodigoModulo.M01_DASHBOARD_PRINCIPAL, CodigoModulo.M26_CONTABILIDAD_GENERAL,
+                                CodigoModulo.M27_TESORERIA, CodigoModulo.M28_CAJA_BANCOS,
+                                CodigoModulo.M31_IMPUESTOS, CodigoModulo.M35_LIQUIDACION_SUELDOS,
+                                CodigoModulo.M58_AUDITORIA_SISTEMA)))
+                        .activo(true).build()));
 
-        // 2 Usuarios por empresa (clave: MiERP2026!)
+        // 3 Usuarios por empresa (clave demo: MiERP2026!)
         String emailAdmin = "admin@" + dominioEmail;
         if (usuarioRepository.findByEmpresaIdAndEmail(emp.getId(), emailAdmin).isEmpty()) {
             usuarioRepository.save(Usuario.builder()
@@ -1007,6 +1168,14 @@ public class DataSeeder implements CommandLineRunner {
                     .empresa(emp).nombreCompleto("Laura Gómez (POS)")
                     .email(emailVendedor).passwordHash(passwordEncoder.encode("MiERP2026!"))
                     .roles(new HashSet<>(Set.of(rolVentas))).activo(true).build());
+        }
+
+        String emailCfo = "cfo@" + dominioEmail;
+        if (usuarioRepository.findByEmpresaIdAndEmail(emp.getId(), emailCfo).isEmpty()) {
+            usuarioRepository.save(Usuario.builder()
+                    .empresa(emp).nombreCompleto("Cr. Martín Paredes (CFO / 2da Firma)")
+                    .email(emailCfo).passwordHash(passwordEncoder.encode("MiERP2026!"))
+                    .roles(new HashSet<>(Set.of(rolContador))).activo(true).build());
         }
 
         // 3 Bloques encadenados SHA-256 en Auditoría Inmutable

@@ -41,7 +41,8 @@ public class ArcaFiscalService {
 
         Map<String, Object> payloadQr = new LinkedHashMap<>();
         payloadQr.put("ver", 1);
-        payloadQr.put("fecha", comp.getFechaEmision().toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE));
+        payloadQr.put("fecha", (comp.getFechaEmision() != null ? comp.getFechaEmision().toLocalDate() : java.time.LocalDate.now())
+                .format(DateTimeFormatter.ISO_LOCAL_DATE));
         payloadQr.put("cuit", cuitEmisor);
         payloadQr.put("ptoVta", comp.getPuntoVenta());
         payloadQr.put("tipoCmp", codigoTipoComprobanteArca(comp.getTipo()));
@@ -121,6 +122,14 @@ public class ArcaFiscalService {
     }
 
     private String limpiarCsv(String s) {
-        return s == null ? "" : s.replace(";", ",").replace("\n", " ");
+        if (s == null) return "";
+        String clean = s.replace(";", ",").replace("\r", " ").replace("\n", " ");
+        if (!clean.isEmpty()) {
+            char c = clean.charAt(0);
+            if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t') {
+                return "'" + clean;
+            }
+        }
+        return clean;
     }
 }

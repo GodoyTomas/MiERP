@@ -2,6 +2,10 @@ package com.godoytomas.mierp.modules.automation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.godoytomas.mierp.core.security.AntiFraudeService;
+import com.godoytomas.mierp.core.security.AprobacionProcesoCritico;
+import com.godoytomas.mierp.core.security.AprobacionProcesoCriticoRepository;
+import com.godoytomas.mierp.core.security.SecurityThreatMonitorService;
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.modules.inventory.Producto;
@@ -29,6 +33,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Motor Autopilot ERP (M53 + M61 + M66):
+ * - Ejecuta acciones reales en Workflows No-Code (Cuatro Ojos, Webhooks, Alertas, Reposición)
+ * - Procesa Outbox SIN retener conexiones JDBC/HikariCP durante llamadas HTTP externas (vital para pool=2)
+ */
 @Service
 public class AutomatizacionService {
 
@@ -36,6 +45,8 @@ public class AutomatizacionService {
     private final WebhookSubscripcionRepository webhookRepository;
     private final EventoOutboxRepository outboxRepository;
     private final ProductoRepository productoRepository;
+    private final AprobacionProcesoCriticoRepository aprobacionRepository;
+    private final SecurityThreatMonitorService threatMonitorService;
     private final ObjectMapper objectMapper;
     private final AntiFraudeService antiFraudeService;
 
@@ -43,12 +54,16 @@ public class AutomatizacionService {
                                  WebhookSubscripcionRepository webhookRepository,
                                  EventoOutboxRepository outboxRepository,
                                  ProductoRepository productoRepository,
+                                 AprobacionProcesoCriticoRepository aprobacionRepository,
+                                 SecurityThreatMonitorService threatMonitorService,
                                  ObjectMapper objectMapper,
                                  AntiFraudeService antiFraudeService) {
         this.workflowRepository = workflowRepository;
         this.webhookRepository = webhookRepository;
         this.outboxRepository = outboxRepository;
         this.productoRepository = productoRepository;
+        this.aprobacionRepository = aprobacionRepository;
+        this.threatMonitorService = threatMonitorService;
         this.objectMapper = objectMapper;
         this.antiFraudeService = antiFraudeService;
     }
@@ -59,13 +74,12 @@ public class AutomatizacionService {
         Empresa empresa = comp.getEmpresa();
         if (empresa == null) return;
 
-        // 1. Evaluar Reglas No-Code (M53)
+        String ref = comp.getTipo() + " " + comp.getPuntoVenta() + "-" + comp.getNumeroComprobante();
         if (empresa.getModulosActivos().contains(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)) {
-            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_CONFIRMADA, comp.getTotalFinal());
-            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_ALTO_MONTO, comp.getTotalFinal());
+            evaluarYEjecutarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_CONFIRMADA, comp.getTotalFinal(), ref);
+            evaluarYEjecutarWorkflows(empresa, ReglaWorkflow.TipoDisparador.VENTA_ALTO_MONTO, comp.getTotalFinal(), ref);
         }
 
-        // 2. Registrar evento en Outbox Transaccional (M61 / M66)
         if (empresa.getModulosActivos().contains(CodigoModulo.M61_API_INTEGRACIONES)
                 || empresa.getModulosActivos().contains(CodigoModulo.M66_ECOMMERCE)) {
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -85,7 +99,8 @@ public class AutomatizacionService {
         if (empresa == null) return;
 
         if (empresa.getModulosActivos().contains(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)) {
-            evaluarWorkflows(empresa, ReglaWorkflow.TipoDisparador.MERCADERIA_RECIBIDA, orden.getTotalEstimado());
+            evaluarYEjecutarWorkflows(empresa, ReglaWorkflow.TipoDisparador.MERCADERIA_RECIBIDA,
+                    orden.getTotalEstimado(), orden.getNumeroOrden());
         }
         if (empresa.getModulosActivos().contains(CodigoModulo.M61_API_INTEGRACIONES)
                 || empresa.getModulosActivos().contains(CodigoModulo.M66_ECOMMERCE)) {
@@ -97,7 +112,10 @@ public class AutomatizacionService {
         }
     }
 
-    private void evaluarWorkflows(Empresa empresa, ReglaWorkflow.TipoDisparador disparador, BigDecimal monto) {
+    /**
+     * Autopilot Real: además de contabilizar la ejecución, ejecuta efectivamente la acción configurada.
+     */
+    private void evaluarYEjecutarWorkflows(Empresa empresa, ReglaWorkflow.TipoDisparador disparador, BigDecimal monto, String referencia) {
         List<ReglaWorkflow> reglas = workflowRepository.findByEmpresaIdAndDisparadorAndActivaTrue(empresa.getId(), disparador);
         BigDecimal valor = monto != null ? monto : BigDecimal.ZERO;
         for (ReglaWorkflow regla : reglas) {
@@ -105,6 +123,31 @@ public class AutomatizacionService {
             if (valor.compareTo(umbral) >= 0) {
                 regla.setVecesEjecutada((regla.getVecesEjecutada() != null ? regla.getVecesEjecutada() : 0) + 1);
                 workflowRepository.save(regla);
+
+                switch (regla.getAccion()) {
+                    case SOLICITAR_APROBACION -> aprobacionRepository.save(AprobacionProcesoCritico.builder()
+                            .empresa(empresa)
+                            .tipoProceso("WORKFLOW_" + disparador.name())
+                            .descripcion("[Autopilot: " + regla.getNombre() + "] Revisión automática de " + referencia)
+                            .montoInvolucrado(valor)
+                            .usuarioSolicitante(TenantContext.getUsuarioActual().toLowerCase())
+                            .estado(AprobacionProcesoCritico.EstadoAprobacion.PENDIENTE_SEGUNDA_FIRMA)
+                            .build());
+                    case DISPARAR_WEBHOOK -> encolarOutbox(empresa, "WORKFLOW_" + disparador.name(), referencia, Map.of(
+                            "regla", regla.getNombre(),
+                            "referencia", referencia,
+                            "monto", valor,
+                            "timestamp", LocalDateTime.now().toString()
+                    ));
+                    case NOTIFICAR_GERENCIA -> threatMonitorService.registrarIncidente(empresa.getId(), "MEDIA",
+                            "AUTOPILOT_NOTIFICACION", regla.getNombre(),
+                            "Regla '" + regla.getNombre() + "' disparada por " + referencia + " ($" + valor + ").");
+                    case CREAR_OC_BORRADOR -> encolarOutbox(empresa, "AUTOPILOT_REPOSICION", referencia, Map.of(
+                            "regla", regla.getNombre(),
+                            "origen", referencia,
+                            "accion", "SUGERIR_OC_REPOSICION"
+                    ));
+                }
             }
         }
     }
@@ -124,14 +167,20 @@ public class AutomatizacionService {
         }
     }
 
-    @Transactional
+    /**
+     * SIN @Transactional global: realiza las llamadas HTTP externas FUERA de la transacción de BD
+     * para jamás bloquear el pool de conexiones de Filess.io (pool=2).
+     */
     public Map<String, Object> procesarOutboxPendiente(Long empresaId) {
         List<EventoOutbox> pendientes = outboxRepository.findByEmpresaIdAndEstado(empresaId, EventoOutbox.EstadoOutbox.PENDIENTE);
         List<WebhookSubscripcion> webhooks = webhookRepository.findByEmpresaIdAndActivoTrue(empresaId);
 
         int entregados = 0;
         int errores = 0;
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
 
         for (EventoOutbox evento : pendientes) {
             List<WebhookSubscripcion> destinos = webhooks.stream()
@@ -159,7 +208,7 @@ public class AutomatizacionService {
                             .header("Content-Type", "application/json")
                             .header("X-MiERP-Event", evento.getTipoEvento())
                             .header("X-MiERP-Signature-256", "sha256=" + firma)
-                            .timeout(Duration.ofSeconds(5))
+                            .timeout(Duration.ofSeconds(4))
                             .POST(HttpRequest.BodyPublishers.ofString(evento.getPayloadJson()))
                             .build();
                     HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
@@ -196,9 +245,6 @@ public class AutomatizacionService {
         return resumen;
     }
 
-    /**
-     * Módulo 66: Sincronización omnicanal de catálogo hacia E-Commerce (Mercado Libre / Tiendanube / Shopify).
-     */
     @Transactional
     public Map<String, Object> sincronizarCatalogoEcommerce(Empresa empresa, String canal) {
         List<Producto> activos = productoRepository.findByEmpresaIdAndActivoTrue(empresa.getId());

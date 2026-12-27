@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.inventory;
 
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.modules.purchases.DetalleOrdenCompra;
@@ -19,28 +20,34 @@ public class ActualizadorStockListener {
     private final ExistenciaStockRepository existenciaRepository;
     private final MovimientoStockRepository movimientoRepository;
     private final ProductoRepository productoRepository;
+    private final DepositoRepository depositoRepository;
 
     public ActualizadorStockListener(ExistenciaStockRepository existenciaRepository,
                                      MovimientoStockRepository movimientoRepository,
-                                     ProductoRepository productoRepository) {
+                                     ProductoRepository productoRepository,
+                                     DepositoRepository depositoRepository) {
         this.existenciaRepository = existenciaRepository;
         this.movimientoRepository = movimientoRepository;
         this.productoRepository = productoRepository;
+        this.depositoRepository = depositoRepository;
     }
 
-    // 1. Escucha cuando se emite una Venta -> Descuenta Stock
+    // 1. Escucha cuando se emite una Venta -> Descuenta Stock (y si es Nota de Crédito -> REPONE Stock!)
     @EventListener
     public void alConfirmarVenta(VentaConfirmadaEvent event) {
         ComprobanteVenta comprobante = event.getComprobante();
         Empresa empresa = comprobante.getEmpresa();
 
-        if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK) ||
-                event.getDepositoOrigenId() == null ||
-                comprobante.getItems() == null ||
-                comprobante.getItems().isEmpty() ||
-                comprobante.getTipo() == ComprobanteVenta.TipoComprobante.PRESUPUESTO) {
+        if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK)
+                || event.getDepositoOrigenId() == null
+                || comprobante.getItems() == null
+                || comprobante.getItems().isEmpty()
+                || comprobante.getTipo() == ComprobanteVenta.TipoComprobante.PRESUPUESTO
+                || comprobante.getTipo() == ComprobanteVenta.TipoComprobante.PEDIDO) {
             return;
         }
+
+        boolean esNotaCredito = comprobante.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO;
 
         for (DetalleComprobanteVenta item : comprobante.getItems()) {
             if (item.getProducto().getTipo() == Producto.TipoProducto.SERVICIO) {
@@ -49,11 +56,34 @@ public class ActualizadorStockListener {
 
             ExistenciaStock existencia = existenciaRepository
                     .findByProductoIdAndDepositoId(item.getProducto().getId(), event.getDepositoOrigenId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "No existe stock inicializado en el depósito para el producto: " + item.getProducto().getNombre()
-                    ));
+                    .orElseGet(() -> {
+                        if (esNotaCredito) {
+                            Deposito dep = depositoRepository.findById(event.getDepositoOrigenId())
+                                    .orElseThrow(() -> new IllegalStateException("Depósito no encontrado."));
+                            return ExistenciaStock.builder()
+                                    .producto(item.getProducto())
+                                    .deposito(dep)
+                                    .cantidadDisponible(BigDecimal.ZERO)
+                                    .cantidadReservada(BigDecimal.ZERO)
+                                    .build();
+                        }
+                        throw new IllegalStateException(
+                                "No existe stock inicializado en el depósito para el producto: " + item.getProducto().getNombre()
+                        );
+                    });
 
-            BigDecimal nuevoSaldo = existencia.getCantidadDisponible().subtract(item.getCantidad());
+            BigDecimal nuevoSaldo;
+            if (esNotaCredito) {
+                nuevoSaldo = existencia.getCantidadDisponible().add(item.getCantidad());
+            } else {
+                if (existencia.getCantidadDisponible().compareTo(item.getCantidad()) < 0) {
+                    throw new IllegalStateException("Stock insuficiente para '" + item.getProducto().getNombre()
+                            + "' (disponible: " + existencia.getCantidadDisponible()
+                            + ", solicitado: " + item.getCantidad() + ").");
+                }
+                nuevoSaldo = existencia.getCantidadDisponible().subtract(item.getCantidad());
+            }
+
             existencia.setCantidadDisponible(nuevoSaldo);
             existenciaRepository.save(existencia);
 
@@ -61,12 +91,12 @@ public class ActualizadorStockListener {
                     .empresa(empresa)
                     .producto(item.getProducto())
                     .deposito(existencia.getDeposito())
-                    .tipo(MovimientoStock.TipoMovimiento.EGRESO_VENTA)
-                    .cantidad(item.getCantidad().negate())
+                    .tipo(esNotaCredito ? MovimientoStock.TipoMovimiento.DEVOLUCION_VENTA : MovimientoStock.TipoMovimiento.EGRESO_VENTA)
+                    .cantidad(esNotaCredito ? item.getCantidad() : item.getCantidad().negate())
                     .saldoResultante(nuevoSaldo)
                     .comprobanteReferencia(comprobante.getTipo() + "-" + comprobante.getPuntoVenta() + "-" + comprobante.getNumeroComprobante())
-                    .motivoObservacion("Descuento automático por venta")
-                    .usuarioResponsable("SISTEMA")
+                    .motivoObservacion(esNotaCredito ? "Reposición automática por Nota de Crédito" : "Descuento automático por venta")
+                    .usuarioResponsable(TenantContext.getUsuarioActual())
                     .build();
 
             movimientoRepository.save(mov);
@@ -79,9 +109,9 @@ public class ActualizadorStockListener {
         OrdenCompra orden = event.getOrdenCompra();
         Empresa empresa = orden.getEmpresa();
 
-        if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK) ||
-                orden.getDepositoDestino() == null ||
-                orden.getItems() == null) {
+        if (!empresa.getModulosActivos().contains(CodigoModulo.M18_INVENTARIO_STOCK)
+                || orden.getDepositoDestino() == null
+                || orden.getItems() == null) {
             return;
         }
 
@@ -91,11 +121,11 @@ public class ActualizadorStockListener {
                 continue;
             }
 
-            // Actualizar costo de reposición con el último precio comprado
-            producto.setCostoReposicion(item.getCostoUnitarioPactado());
-            productoRepository.save(producto);
+            if (item.getCostoUnitarioPactado() != null && item.getCostoUnitarioPactado().compareTo(BigDecimal.ZERO) > 0) {
+                producto.setCostoReposicion(item.getCostoUnitarioPactado());
+                productoRepository.save(producto);
+            }
 
-            // Buscar existencia en el depósito o crearla si es la primera vez que ingresa
             ExistenciaStock existencia = existenciaRepository
                     .findByProductoIdAndDepositoId(producto.getId(), orden.getDepositoDestino().getId())
                     .orElseGet(() -> ExistenciaStock.builder()
@@ -118,7 +148,7 @@ public class ActualizadorStockListener {
                     .saldoResultante(nuevoSaldo)
                     .comprobanteReferencia(orden.getNumeroOrden())
                     .motivoObservacion("Ingreso por recepción de Orden de Compra")
-                    .usuarioResponsable("SISTEMA")
+                    .usuarioResponsable(TenantContext.getUsuarioActual())
                     .build();
 
             movimientoRepository.save(mov);

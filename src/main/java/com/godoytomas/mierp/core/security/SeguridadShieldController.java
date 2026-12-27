@@ -23,14 +23,13 @@ public class SeguridadShieldController {
     }
 
     @GetMapping("/estado-escudo")
-    public ResponseEntity<Map<String, Object>> obtenerEstadoEscudo(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(monitorService.obtenerEstadoEscudo());
+    public ResponseEntity<Map<String, Object>> obtenerEstadoEscudo() {
+        Long empresaId = TenantContext.getEmpresaId();
+        return ResponseEntity.ok(monitorService.obtenerEstadoEscudo(empresaId));
     }
 
     @GetMapping("/validar-cuit")
-    public ResponseEntity<Map<String, Object>> validarCuit(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestParam String cuit) {
+    public ResponseEntity<Map<String, Object>> validarCuit(@RequestParam String cuit) {
         boolean valido = antiFraudeService.esCuitValidoModulo11(cuit);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("cuit", cuit);

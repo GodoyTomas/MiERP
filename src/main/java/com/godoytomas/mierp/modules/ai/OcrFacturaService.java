@@ -134,7 +134,7 @@ public class OcrFacturaService {
         if (raw == null || raw.isBlank()) return null;
         try {
             String s = raw.trim();
-            // Formato AR: 1.250.000,50 -> 1250000.50
+            // Formato AR con ambos separadores: 1.250.000,50 -> 1250000.50
             if (s.contains(",") && s.contains(".")) {
                 if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
                     s = s.replace(".", "").replace(",", ".");
@@ -142,7 +142,18 @@ public class OcrFacturaService {
                     s = s.replace(",", "");
                 }
             } else if (s.contains(",")) {
-                s = s.replace(",", ".");
+                // Solo comas: si hay múltiples o exactamente 3 dígitos al final tras coma, evaluar
+                int idx = s.lastIndexOf(',');
+                if (s.indexOf(',') != idx) {
+                    s = s.replace(",", "");
+                } else {
+                    s = s.replace(",", ".");
+                }
+            } else if (s.contains(".")) {
+                // Solo puntos: "1.250.000" o "1.250" (separador de miles AR con 3 dígitos después del punto!)
+                if (s.matches("^\\d{1,3}(\\.\\d{3})+$")) {
+                    s = s.replace(".", "");
+                }
             }
             return new BigDecimal(s).setScale(2, RoundingMode.HALF_UP);
         } catch (NumberFormatException ex) {

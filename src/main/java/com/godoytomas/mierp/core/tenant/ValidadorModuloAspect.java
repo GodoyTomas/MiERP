@@ -54,45 +54,50 @@ public class ValidadorModuloAspect {
             return;
         }
 
-        // 2. Resolver Tenant desde JWT (TenantContext) y validar consistencia con X-Empresa-Id
+        // 2. Resolver Tenant EXCLUSIVAMENTE desde JWT autenticado (TenantContext)
         Long jwtEmpresaId = TenantContext.getEmpresaId();
-        Long headerEmpresaId = null;
-
         ServletRequestAttributes attr = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attr == null && jwtEmpresaId == null) {
+            return; // Invocación interna de sistema fuera de HTTP
+        }
+
+        if (jwtEmpresaId == null) {
+            throw new ModuloNoHabilitadoException("Acceso denegado: Se requiere una sesión JWT autenticada.");
+        }
+
         if (attr != null) {
             HttpServletRequest request = attr.getRequest();
             String empresaIdHeader = request.getHeader("X-Empresa-Id");
             if (empresaIdHeader != null && !empresaIdHeader.isBlank()) {
                 try {
-                    headerEmpresaId = Long.parseLong(empresaIdHeader.trim());
+                    Long headerEmpresaId = Long.parseLong(empresaIdHeader.trim());
+                    if (!jwtEmpresaId.equals(headerEmpresaId)) {
+                        throw new ModuloNoHabilitadoException(
+                                "Acceso denegado: El token JWT pertenece a la empresa #" + jwtEmpresaId
+                                        + " y no puede operar sobre la empresa #" + headerEmpresaId + "."
+                        );
+                    }
                 } catch (NumberFormatException ex) {
                     throw new IllegalArgumentException("La cabecera X-Empresa-Id debe ser un identificador numérico válido.");
                 }
             }
-        } else if (jwtEmpresaId == null) {
-            return;
         }
 
-        if (jwtEmpresaId != null && headerEmpresaId != null && !jwtEmpresaId.equals(headerEmpresaId)) {
-            throw new ModuloNoHabilitadoException(
-                    "Acceso denegado: El token JWT pertenece a la empresa #" + jwtEmpresaId
-                            + " y no puede operar sobre la empresa #" + headerEmpresaId + "."
-            );
-        }
+        CachedTenantModules tenant = obtenerModulosConCache(jwtEmpresaId);
+        boolean esAdmin = TenantContext.esAdmin();
+        Set<String> permisosUsuario = TenantContext.getModulosPermitidos();
 
-        final Long empresaIdFinal = (jwtEmpresaId != null) ? jwtEmpresaId : headerEmpresaId;
-        if (empresaIdFinal == null) {
-            throw new IllegalArgumentException("La cabecera obligatoria X-Empresa-Id (o token JWT) no fue enviada.");
-        }
-
-        CachedTenantModules tenant = obtenerModulosConCache(empresaIdFinal);
-
-        // 3. Validar que la empresa tenga TODOS los módulos requeridos habilitados
+        // 3. Validar que la empresa tenga TODOS los módulos requeridos habilitados y el rol del usuario los permita
         for (CodigoModulo moduloRequerido : modulosRequeridos) {
             if (tenant.modulos == null || !tenant.modulos.contains(moduloRequerido)) {
                 throw new ModuloNoHabilitadoException(
                         "Acceso denegado: El módulo [" + moduloRequerido.name() + "] no está habilitado para la empresa "
                                 + tenant.razonSocial
+                );
+            }
+            if (!esAdmin && !permisosUsuario.contains("*") && !permisosUsuario.contains(moduloRequerido.name())) {
+                throw new ModuloNoHabilitadoException(
+                        "Permiso RBAC denegado: Tu rol no está autorizado para operar el módulo [" + moduloRequerido.name() + "]."
                 );
             }
         }

@@ -4,10 +4,12 @@ import com.godoytomas.mierp.core.audit.Auditable;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
+import com.godoytomas.mierp.core.tenant.ModuloNoHabilitadoException;
 import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.core.tenant.RequiereModulo;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +31,7 @@ public class AuthController {
     private final JwtTokenService jwtTokenService;
     private final TotpMfaService totpMfaService;
     private final SecurityThreatMonitorService threatMonitorService;
+    private final boolean exposeDemoMfaCode;
 
     public AuthController(UsuarioRepository usuarioRepository,
                           RolRepository rolRepository,
@@ -36,7 +39,8 @@ public class AuthController {
                           PasswordEncoder passwordEncoder,
                           JwtTokenService jwtTokenService,
                           TotpMfaService totpMfaService,
-                          SecurityThreatMonitorService threatMonitorService) {
+                          SecurityThreatMonitorService threatMonitorService,
+                          @Value("${mierp.security.mfa-expose-demo-code:false}") boolean exposeDemoMfaCode) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.empresaRepository = empresaRepository;
@@ -44,13 +48,23 @@ public class AuthController {
         this.jwtTokenService = jwtTokenService;
         this.totpMfaService = totpMfaService;
         this.threatMonitorService = threatMonitorService;
+        this.exposeDemoMfaCode = exposeDemoMfaCode;
     }
 
     @PostMapping("/register")
+    @RequiereModulo(CodigoModulo.M03_USUARIOS_PERMISOS)
     @Auditable(modulo = "M03_USUARIOS_PERMISOS", accion = "ALTA_USUARIO")
     public ResponseEntity<Map<String, Object>> registrarUsuario(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody RegisterRequest req) {
+            @RequestBody RegisterRequest req,
+            HttpServletRequest httpRequest) {
+        if (!TenantContext.esAdmin()) {
+            throw new ModuloNoHabilitadoException("Solo un usuario con rol ADMIN puede dar de alta nuevos usuarios en la empresa.");
+        }
+        Long empresaId = TenantContext.getEmpresaId();
+        if (empresaId == null) {
+            throw new ModuloNoHabilitadoException("Sesión autenticada requerida.");
+        }
+
         if (req.getEmail() == null || !req.getEmail().contains("@") || req.getPassword() == null || req.getPassword().length() < 8) {
             throw new IllegalArgumentException("Email válido y contraseña segura (mínimo 8 caracteres) son obligatorios.");
         }
@@ -65,13 +79,16 @@ public class AuthController {
             throw new IllegalStateException("Ya existe un usuario registrado con el email: " + emailNorm);
         }
 
-        String nombreRol = (req.getRol() != null && !req.getRol().isBlank()) ? req.getRol().trim().toUpperCase() : "ADMIN";
+        // Principio de mínimo privilegio: rol por defecto OPERADOR (nunca ADMIN por omisión)
+        String nombreRol = (req.getRol() != null && !req.getRol().isBlank()) ? req.getRol().trim().toUpperCase() : "OPERADOR";
         Rol rol = rolRepository.findByEmpresaIdAndNombre(empresaId, nombreRol)
                 .orElseGet(() -> rolRepository.save(Rol.builder()
                         .empresa(empresa)
                         .nombre(nombreRol)
                         .descripcion("Rol corporativo " + nombreRol)
-                        .modulosPermitidos(new HashSet<>(empresa.getModulosActivos()))
+                        .modulosPermitidos("ADMIN".equals(nombreRol)
+                                ? new HashSet<>(empresa.getModulosActivos())
+                                : new HashSet<>(Set.of(CodigoModulo.M01_DASHBOARD_PRINCIPAL, CodigoModulo.M06_VENTAS)))
                         .activo(true)
                         .build()));
 
@@ -86,7 +103,9 @@ public class AuthController {
                 .build());
 
         List<String> rolesNombres = usuario.getRoles().stream().map(Rol::getNombre).toList();
-        String token = jwtTokenService.generarToken(usuario, rolesNombres);
+        String ip = httpRequest != null ? httpRequest.getRemoteAddr() : "local";
+        String fp = jwtTokenService.calcularDeviceFingerprint(httpRequest != null ? httpRequest.getHeader("User-Agent") : null, ip);
+        String token = jwtTokenService.generarToken(usuario, rolesNombres, fp);
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("token", token);
@@ -110,25 +129,35 @@ public class AuthController {
             throw new IllegalArgumentException("Email y contraseña obligatorios.");
         }
         String emailNorm = req.getEmail().trim().toLowerCase();
-        String ip = httpRequest != null ? httpRequest.getRemoteAddr() : "LOCAL";
+        String ip = extraerIpConfiable(httpRequest);
         String lockKey = emailNorm + "|" + ip;
 
         if (threatMonitorService.estaBloqueadoPorFuerzaBruta(lockKey)) {
             throw new IllegalStateException("Cuenta bloqueada temporalmente (5 min) por múltiples intentos fallidos de acceso.");
         }
 
-        Usuario usuario = (empresaId != null)
-                ? usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailNorm).orElse(null)
-                : usuarioRepository.findByEmail(emailNorm).orElse(null);
+        Usuario usuario = null;
+        if (empresaId != null) {
+            usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailNorm).orElse(null);
+        } else {
+            // Soporta el mismo email registrado en distintas empresas sin lanzar IncorrectResultSizeDataAccessException
+            List<Usuario> candidatos = usuarioRepository.findAllByEmail(emailNorm);
+            for (Usuario c : candidatos) {
+                if (c.isActivo() && passwordEncoder.matches(req.getPassword(), c.getPasswordHash())) {
+                    usuario = c;
+                    break;
+                }
+            }
+        }
 
         if (usuario == null || !usuario.isActivo() || !passwordEncoder.matches(req.getPassword(), usuario.getPasswordHash())) {
-            threatMonitorService.registrarLoginFallido(lockKey, ip);
+            threatMonitorService.registrarLoginFallido(empresaId, lockKey, ip);
             throw new IllegalArgumentException("Credenciales inválidas.");
         }
 
         if (usuario.isMfaHabilitado()) {
             if (req.getCodigoTotp() == null || !totpMfaService.verificarCodigo(usuario.getMfaSecret(), req.getCodigoTotp())) {
-                threatMonitorService.registrarLoginFallido(lockKey, ip);
+                threatMonitorService.registrarLoginFallido(usuario.getEmpresa().getId(), lockKey, ip);
                 throw new IllegalStateException("Se requiere un código 2FA (TOTP) válido de 6 dígitos.");
             }
         }
@@ -136,7 +165,9 @@ public class AuthController {
         threatMonitorService.limpiarLoginFallido(lockKey);
 
         List<String> rolesNombres = usuario.getRoles().stream().map(Rol::getNombre).toList();
-        String token = jwtTokenService.generarToken(usuario, rolesNombres);
+        String deviceFp = jwtTokenService.calcularDeviceFingerprint(
+                httpRequest != null ? httpRequest.getHeader("User-Agent") : null, ip);
+        String token = jwtTokenService.generarToken(usuario, rolesNombres, deviceFp);
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("token", token);
@@ -145,6 +176,7 @@ public class AuthController {
         resp.put("email", usuario.getEmail());
         resp.put("nombreCompleto", usuario.getNombreCompleto());
         resp.put("empresaId", usuario.getEmpresa().getId());
+        resp.put("empresaNombre", usuario.getEmpresa().getRazonSocial());
         resp.put("roles", rolesNombres);
         resp.put("mfaHabilitado", usuario.isMfaHabilitado());
         return ResponseEntity.ok(resp);
@@ -152,11 +184,11 @@ public class AuthController {
 
     @PostMapping("/mfa/setup")
     @RequiereModulo(CodigoModulo.M59_SEGURIDAD_AVANZADA)
-    public ResponseEntity<Map<String, Object>> configurarMfa(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestParam String email) {
-        Usuario usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, email.trim().toLowerCase())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado: " + email));
+    public ResponseEntity<Map<String, Object>> configurarMfa() {
+        Long empresaId = TenantContext.getEmpresaId();
+        String emailAutenticado = TenantContext.getUsuarioActual();
+        Usuario usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailAutenticado.trim().toLowerCase())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario autenticado no encontrado: " + emailAutenticado));
 
         String secreto = totpMfaService.generarSecretoBase32();
         usuario.setMfaSecret(secreto);
@@ -166,20 +198,24 @@ public class AuthController {
         resp.put("email", usuario.getEmail());
         resp.put("secretBase32", secreto);
         resp.put("otpAuthUri", totpMfaService.construirOtpAuthUri("MiERP", usuario.getEmail(), secreto));
-        resp.put("codigoPruebaActual", totpMfaService.generarCodigoActual(secreto));
+        if (exposeDemoMfaCode) {
+            resp.put("codigoPruebaActual", totpMfaService.generarCodigoActual(secreto));
+        }
         return ResponseEntity.ok(resp);
     }
 
     @PostMapping("/mfa/activar")
     @RequiereModulo(CodigoModulo.M59_SEGURIDAD_AVANZADA)
     @Auditable(modulo = "M59_SEGURIDAD_AVANZADA", accion = "ACTIVAR_MFA_2FA")
-    public ResponseEntity<Map<String, Object>> activarMfa(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestParam String email,
-            @RequestParam String codigoTotp) {
-        Usuario usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, email.trim().toLowerCase())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado: " + email));
+    public ResponseEntity<Map<String, Object>> activarMfa(@RequestParam String codigoTotp) {
+        Long empresaId = TenantContext.getEmpresaId();
+        String emailAutenticado = TenantContext.getUsuarioActual();
+        Usuario usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailAutenticado.trim().toLowerCase())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario autenticado no encontrado: " + emailAutenticado));
 
+        if (usuario.getMfaSecret() == null || usuario.getMfaSecret().isBlank()) {
+            throw new IllegalStateException("Primero debés generar el secreto 2FA en /api/auth/mfa/setup.");
+        }
         if (!totpMfaService.verificarCodigo(usuario.getMfaSecret(), codigoTotp)) {
             throw new IllegalArgumentException("El código TOTP de 6 dígitos es inválido o expiró.");
         }
@@ -195,18 +231,21 @@ public class AuthController {
 
     @GetMapping("/roles")
     @RequiereModulo(CodigoModulo.M03_USUARIOS_PERMISOS)
-    public ResponseEntity<List<Rol>> listarRoles(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(rolRepository.findByEmpresaIdAndActivoTrue(empresaId));
+    public ResponseEntity<List<Rol>> listarRoles() {
+        return ResponseEntity.ok(rolRepository.findByEmpresaIdAndActivoTrue(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/roles")
     @RequiereModulo(CodigoModulo.M03_USUARIOS_PERMISOS)
     @Auditable(modulo = "M03_USUARIOS_PERMISOS", accion = "CREAR_ROL_RBAC")
-    public ResponseEntity<Rol> crearRol(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody Rol rol) {
+    public ResponseEntity<Rol> crearRol(@RequestBody Rol rol) {
+        if (!TenantContext.esAdmin()) {
+            throw new ModuloNoHabilitadoException("Solo un usuario con rol ADMIN puede crear roles RBAC.");
+        }
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+        rol.setId(null); // Prevenir Mass Assignment / Cross-tenant overwrite
         rol.setEmpresa(empresa);
         rol.setActivo(true);
         return ResponseEntity.ok(rolRepository.save(rol));
@@ -214,16 +253,30 @@ public class AuthController {
 
     @GetMapping("/usuarios")
     @RequiereModulo(CodigoModulo.M03_USUARIOS_PERMISOS)
-    public ResponseEntity<List<Usuario>> listarUsuarios(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(usuarioRepository.findByEmpresaIdAndActivoTrue(empresaId));
+    public ResponseEntity<List<Usuario>> listarUsuarios() {
+        return ResponseEntity.ok(usuarioRepository.findByEmpresaIdAndActivoTrue(TenantContext.getEmpresaId()));
     }
 
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> perfilActual() {
-        return ResponseEntity.ok(Map.of(
-                "usuario", TenantContext.getUsuarioActual(),
-                "empresaId", TenantContext.getEmpresaId() != null ? TenantContext.getEmpresaId() : 0L
-        ));
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("usuario", TenantContext.getUsuarioActual());
+        resp.put("empresaId", TenantContext.getEmpresaId() != null ? TenantContext.getEmpresaId() : 0L);
+        resp.put("roles", TenantContext.getRoles());
+        resp.put("esAdmin", TenantContext.esAdmin());
+        return ResponseEntity.ok(resp);
+    }
+
+    private String extraerIpConfiable(HttpServletRequest request) {
+        if (request == null) return "local";
+        String remote = request.getRemoteAddr();
+        if ("127.0.0.1".equals(remote) || "::1".equals(remote) || "0:0:0:0:0:0:0:1".equals(remote)) {
+            String xff = request.getHeader("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                return xff.split(",")[0].trim();
+            }
+        }
+        return remote != null ? remote : "local";
     }
 
     @Data

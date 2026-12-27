@@ -55,4 +55,9 @@ public class AsientoContable {
 
     @Builder.Default
     private LocalDateTime fechaRegistro = LocalDateTime.now();
+
+    @PreRemove
+    private void impedirEliminacionContable() {
+        throw new IllegalStateException("Violación de Inmutabilidad Contable: Un asiento del Libro Diario no puede eliminarse; genere un contra-asiento.");
+    }
 }

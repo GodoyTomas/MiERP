@@ -11,11 +11,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Módulo 28 y 65: Motor de Conciliación Bancaria Inteligente.
- * Cruza renglones del extracto bancario (o Mercado Pago / Open Banking) contra movimientos de tesorería pendientes.
+ * Módulo 28 y 65: Motor de Conciliación Bancaria Estricto (Mismo Signo + Monto Exacto).
+ * Nunca cruza un débito bancario contra un ingreso ni concilia montos distintos por coincidencia de referencia.
  */
 @Service
 public class ConciliacionBancariaService {
+
+    private static final BigDecimal TOLERANCIA_CENTAVOS = new BigDecimal("0.01");
 
     private final MovimientoTesoreriaRepository tesoreriaRepository;
 
@@ -39,20 +41,15 @@ public class ConciliacionBancariaService {
         List<LineaExtractoDTO> sinMatchEnErp = new ArrayList<>();
 
         for (LineaExtractoDTO linea : lineasBanco) {
-            if (linea.getMonto() == null) continue;
+            if (linea.getMonto() == null || linea.getMonto().compareTo(BigDecimal.ZERO) == 0) continue;
+            boolean lineaEsIngreso = linea.getMonto().compareTo(BigDecimal.ZERO) > 0;
             BigDecimal montoAbs = linea.getMonto().abs();
 
-            MovimientoTesoreria match = null;
-            for (MovimientoTesoreria mov : pendientes) {
-                boolean mismoMonto = mov.getMonto() != null && mov.getMonto().abs().compareTo(montoAbs) == 0;
-                boolean mismaRef = linea.getReferencia() != null && !linea.getReferencia().isBlank()
-                        && mov.getReferenciaExterna() != null
-                        && mov.getReferenciaExterna().equalsIgnoreCase(linea.getReferencia().trim());
-
-                if (mismaRef || mismoMonto) {
-                    match = mov;
-                    break;
-                }
+            // 1ra pasada: match estricto por (mismo signo + mismo monto + misma referencia)
+            MovimientoTesoreria match = buscarMatch(pendientes, lineaEsIngreso, montoAbs, linea.getReferencia(), true);
+            // 2da pasada: match por (mismo signo + mismo monto exacto) si la referencia vino vacía o distinta
+            if (match == null) {
+                match = buscarMatch(pendientes, lineaEsIngreso, montoAbs, linea.getReferencia(), false);
             }
 
             if (match != null) {
@@ -62,10 +59,11 @@ public class ConciliacionBancariaService {
 
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("movimientoErpId", match.getId());
+                item.put("tipoFlujo", match.getTipoFlujo());
                 item.put("conceptoErp", match.getConcepto());
                 item.put("referenciaBanco", linea.getReferencia());
                 item.put("monto", match.getMonto());
-                item.put("estado", "CONCILIADO_AUTOMATICO");
+                item.put("estado", "CONCILIADO_ESTRICTO");
                 conciliados.add(item);
             } else {
                 sinMatchEnErp.add(linea);
@@ -80,6 +78,30 @@ public class ConciliacionBancariaService {
         reporte.put("detalleConciliados", conciliados);
         reporte.put("noIdentificadosEnErp", sinMatchEnErp);
         return reporte;
+    }
+
+    private MovimientoTesoreria buscarMatch(List<MovimientoTesoreria> pendientes, boolean lineaEsIngreso,
+                                            BigDecimal montoAbs, String refLinea, boolean exigirReferencia) {
+        for (MovimientoTesoreria mov : pendientes) {
+            if (mov.getMonto() == null) continue;
+            boolean movEsIngreso = mov.getTipoFlujo() == MovimientoTesoreria.TipoFlujo.INGRESO_COBRANZA;
+            if (lineaEsIngreso != movEsIngreso) {
+                continue; // Jamás conciliar un débito con un ingreso o viceversa
+            }
+            boolean mismoMonto = mov.getMonto().abs().subtract(montoAbs).abs().compareTo(TOLERANCIA_CENTAVOS) <= 0;
+            if (!mismoMonto) {
+                continue; // Siempre exigir coincidencia de importe
+            }
+            if (!exigirReferencia) {
+                return mov;
+            }
+            if (refLinea != null && !refLinea.isBlank()
+                    && mov.getReferenciaExterna() != null
+                    && mov.getReferenciaExterna().equalsIgnoreCase(refLinea.trim())) {
+                return mov;
+            }
+        }
+        return null;
     }
 
     @Data

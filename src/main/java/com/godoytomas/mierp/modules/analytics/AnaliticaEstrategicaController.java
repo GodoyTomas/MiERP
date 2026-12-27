@@ -1,6 +1,7 @@
 package com.godoytomas.mierp.modules.analytics;
 
 import com.godoytomas.mierp.core.audit.Auditable;
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -32,37 +33,46 @@ public class AnaliticaEstrategicaController {
     }
 
     @GetMapping("/panel-360")
-    public ResponseEntity<Map<String, Object>> obtenerPanel360(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(analiticaService.construirPanel360(empresaId));
+    public ResponseEntity<Map<String, Object>> obtenerPanel360() {
+        return ResponseEntity.ok(analiticaService.construirPanel360(TenantContext.getEmpresaId()));
     }
 
     @GetMapping("/powerbi-studio")
     public ResponseEntity<Map<String, Object>> obtenerCuboPowerBi(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestParam(defaultValue = "TODOS") String ejercicio,
             @RequestParam(defaultValue = "TODOS") String tipoProducto,
             @RequestParam(defaultValue = "TODOS") String condicionIva) {
-        return ResponseEntity.ok(analiticaService.construirCuboPowerBi(empresaId, ejercicio, tipoProducto, condicionIva));
+        return ResponseEntity.ok(analiticaService.construirCuboPowerBi(
+                TenantContext.getEmpresaId(), ejercicio, tipoProducto, condicionIva));
     }
 
     @PostMapping("/gemelo-digital")
     public ResponseEntity<Map<String, Object>> simularGemeloDigital(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @RequestBody AnaliticaEstrategicaService.GemeloDigitalRequest request) {
-        return ResponseEntity.ok(analiticaService.simularGemeloDigital(empresaId, request));
+        return ResponseEntity.ok(analiticaService.simularGemeloDigital(TenantContext.getEmpresaId(), request));
+    }
+
+    /**
+     * FUNCIÓN FUTURISTA: Dynamic Pricing IA + Protección Inflacionaria por SKU.
+     */
+    @PostMapping("/dynamic-pricing")
+    public ResponseEntity<Map<String, Object>> calcularDynamicPricing(
+            @RequestParam(defaultValue = "10") BigDecimal variacionDolarPct,
+            @RequestParam(defaultValue = "35") BigDecimal margenObjetivoPct) {
+        return ResponseEntity.ok(analiticaService.calcularDynamicPricingIa(
+                TenantContext.getEmpresaId(), variacionDolarPct, margenObjetivoPct));
     }
 
     @PostMapping("/evolucion/snapshot-mes")
     @Auditable(modulo = "M49_INDICADORES_KPI", accion = "CAPTURAR_SNAPSHOT_EVOLUCION")
-    public ResponseEntity<MetricaEvolucionMensual> capturarSnapshotMes(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(analiticaService.capturarSnapshotMesActual(empresaId));
+    public ResponseEntity<MetricaEvolucionMensual> capturarSnapshotMes() {
+        return ResponseEntity.ok(analiticaService.capturarSnapshotMesActual(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/okrs")
     @Auditable(modulo = "M49_INDICADORES_KPI", accion = "CREAR_OBJETIVO_OKR")
-    public ResponseEntity<ObjetivoEstrategicoOKR> crearOkr(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody ObjetivoEstrategicoOKR okr) {
+    public ResponseEntity<ObjetivoEstrategicoOKR> crearOkr(@RequestBody ObjetivoEstrategicoOKR okr) {
+        Long empresaId = TenantContext.getEmpresaId();
         if (okr.getTitulo() == null || okr.getTitulo().isBlank()) {
             throw new IllegalArgumentException("El título del objetivo OKR es obligatorio.");
         }
@@ -71,6 +81,7 @@ public class AnaliticaEstrategicaController {
         }
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+        okr.setId(null); // Prevenir Mass Assignment
         okr.setEmpresa(empresa);
         if (okr.getArea() == null) okr.setArea(ObjetivoEstrategicoOKR.AreaEstrategica.VENTAS);
         if (okr.getTrimestre() == null || okr.getTrimestre().isBlank()) okr.setTrimestre("2026-Q4");
@@ -84,9 +95,9 @@ public class AnaliticaEstrategicaController {
     @PostMapping("/okrs/{okrId}/progreso")
     @Auditable(modulo = "M49_INDICADORES_KPI", accion = "ACTUALIZAR_PROGRESO_OKR")
     public ResponseEntity<ObjetivoEstrategicoOKR> actualizarProgresoOkr(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
             @PathVariable Long okrId,
             @RequestParam BigDecimal valorActual) {
+        Long empresaId = TenantContext.getEmpresaId();
         ObjetivoEstrategicoOKR okr = okrRepository.findById(okrId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("OKR no encontrado: " + okrId));
         if (!okr.getEmpresa().getId().equals(empresaId)) {
@@ -98,8 +109,8 @@ public class AnaliticaEstrategicaController {
     }
 
     @GetMapping(value = "/reporte-ejecutivo-csv", produces = "text/csv")
-    public ResponseEntity<String> descargarReporteEjecutivo(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        String csv = analiticaService.exportarEvolucionCsv(empresaId);
+    public ResponseEntity<String> descargarReporteEjecutivo() {
+        String csv = analiticaService.exportarEvolucionCsv(TenantContext.getEmpresaId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"evolucion-ejecutiva-mierp.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))

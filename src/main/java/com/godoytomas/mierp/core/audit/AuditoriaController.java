@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.core.audit;
 
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.RequiereModulo;
 import org.springframework.http.ResponseEntity;
@@ -23,12 +24,12 @@ public class AuditoriaController {
     }
 
     @GetMapping("/registros")
-    public ResponseEntity<List<RegistroAuditoria>> listarRegistros(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(auditoriaRepository.findByEmpresaIdOrderByIdDesc(empresaId));
+    public ResponseEntity<List<RegistroAuditoria>> listarRegistros() {
+        return ResponseEntity.ok(auditoriaRepository.findByEmpresaIdOrderByIdDesc(TenantContext.getEmpresaId()));
     }
 
     @GetMapping("/verificar-integridad")
-    public ResponseEntity<Map<String, Object>> verificarCadena(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(auditoriaService.verificarIntegridadCadena(empresaId));
+    public ResponseEntity<Map<String, Object>> verificarCadena() {
+        return ResponseEntity.ok(auditoriaService.verificarIntegridadCadena(TenantContext.getEmpresaId()));
     }
 }

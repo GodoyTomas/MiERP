@@ -1,17 +1,23 @@
 package com.godoytomas.mierp.modules.purchases;
 
+import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
 import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import com.godoytomas.mierp.core.tenant.SucursalRepository;
+import com.godoytomas.mierp.modules.inventory.Deposito;
+import com.godoytomas.mierp.modules.inventory.DepositoRepository;
+import com.godoytomas.mierp.modules.inventory.Producto;
+import com.godoytomas.mierp.modules.inventory.ProductoRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,33 +29,67 @@ public class ComprasService {
     private final ProveedorRepository proveedorRepository;
     private final EmpresaRepository empresaRepository;
     private final SucursalRepository sucursalRepository;
+    private final DepositoRepository depositoRepository;
+    private final ProductoRepository productoRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final BovedaCriptograficaService bovedaService;
 
     public ComprasService(OrdenCompraRepository ordenCompraRepository,
                           ProveedorRepository proveedorRepository,
                           EmpresaRepository empresaRepository,
                           SucursalRepository sucursalRepository,
-                          ApplicationEventPublisher eventPublisher) {
+                          DepositoRepository depositoRepository,
+                          ProductoRepository productoRepository,
+                          ApplicationEventPublisher eventPublisher,
+                          BovedaCriptograficaService bovedaService) {
         this.ordenCompraRepository = ordenCompraRepository;
         this.proveedorRepository = proveedorRepository;
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
+        this.depositoRepository = depositoRepository;
+        this.productoRepository = productoRepository;
         this.eventPublisher = eventPublisher;
+        this.bovedaService = bovedaService;
     }
 
     @Transactional
     public OrdenCompra emitirOrdenCompra(Long empresaId, OrdenCompra orden) {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+
+        orden.setId(null); // Prevenir Mass Assignment
         orden.setEmpresa(empresa);
 
-        if (orden.getSucursal() == null || orden.getSucursal().getId() == null) {
+        // Validar sucursal del tenant
+        if (orden.getSucursal() != null && orden.getSucursal().getId() != null) {
+            Sucursal suc = sucursalRepository.findById(orden.getSucursal().getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Sucursal no encontrada: " + orden.getSucursal().getId()));
+            if (!suc.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("La sucursal indicada no pertenece a la empresa activa.");
+            }
+            orden.setSucursal(suc);
+        } else {
             Sucursal sucursal = sucursalRepository.findByEmpresaId(empresaId).stream()
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException("La empresa no posee sucursales configuradas."));
             orden.setSucursal(sucursal);
         }
 
+        // Validar depósito destino del tenant
+        if (orden.getDepositoDestino() != null && orden.getDepositoDestino().getId() != null) {
+            Deposito dep = depositoRepository.findById(orden.getDepositoDestino().getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Depósito no encontrado: " + orden.getDepositoDestino().getId()));
+            if (!dep.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("El depósito destino no pertenece a la empresa activa.");
+            }
+            orden.setDepositoDestino(dep);
+        } else {
+            depositoRepository.findByEmpresaIdAndActivoTrue(empresaId).stream()
+                    .findFirst()
+                    .ifPresent(orden::setDepositoDestino);
+        }
+
+        // Validar proveedor del tenant
         if (orden.getProveedor() != null && orden.getProveedor().getId() != null) {
             Proveedor proveedor = proveedorRepository.findById(orden.getProveedor().getId())
                     .orElseThrow(() -> new RecursoNoEncontradoException("Proveedor no encontrado: " + orden.getProveedor().getId()));
@@ -61,18 +101,39 @@ public class ComprasService {
             throw new IllegalArgumentException("La orden de compra debe especificar un proveedor válido.");
         }
 
+        if (orden.getNumeroOrden() == null || orden.getNumeroOrden().isBlank()) {
+            orden.setNumeroOrden("OC-" + LocalDate.now().getYear() + "-" + (System.currentTimeMillis() % 100000));
+        }
+
         List<DetalleOrdenCompra> items = orden.getItems() != null ? orden.getItems() : new ArrayList<>();
         orden.setItems(items);
 
         BigDecimal total = BigDecimal.ZERO;
         for (DetalleOrdenCompra item : items) {
+            item.setId(null);
             item.setOrdenCompra(orden);
+
+            if (item.getProducto() == null || item.getProducto().getId() == null) {
+                throw new IllegalArgumentException("Cada ítem de la orden de compra debe indicar un producto válido.");
+            }
+            Producto prod = productoRepository.findById(item.getProducto().getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado: " + item.getProducto().getId()));
+            if (!prod.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("El producto '" + prod.getNombre() + "' no pertenece a la empresa activa.");
+            }
+            item.setProducto(prod);
+
+            BigDecimal cant = item.getCantidadPedida() != null ? item.getCantidadPedida() : BigDecimal.ONE;
+            BigDecimal costo = item.getCostoUnitarioPactado() != null ? item.getCostoUnitarioPactado() : prod.getCostoReposicion();
+            if (cant.compareTo(BigDecimal.ZERO) <= 0 || costo == null || costo.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Cantidad y costo unitario deben ser positivos.");
+            }
+            item.setCantidadPedida(cant);
+            item.setCostoUnitarioPactado(costo);
             if (item.getCantidadRecibida() == null) {
                 item.setCantidadRecibida(BigDecimal.ZERO);
             }
-            BigDecimal subtotal = item.getCostoUnitarioPactado()
-                    .multiply(item.getCantidadPedida())
-                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal subtotal = costo.multiply(cant).setScale(2, RoundingMode.HALF_UP);
             item.setSubtotal(subtotal);
             total = total.add(subtotal);
         }
@@ -89,7 +150,6 @@ public class ComprasService {
         return ordenCompraRepository.save(orden);
     }
 
-    // Módulo 15 y 17: Control de recepción de mercadería e impacto en deuda y stock
     @Transactional
     public OrdenCompra registrarRecepcionMercaderia(Long empresaId, Long ordenId, String observacionesCalidad) {
         OrdenCompra orden = ordenCompraRepository.findById(ordenId)
@@ -115,7 +175,6 @@ public class ComprasService {
         orden.setObservacionesRecepcion(observacionesCalidad);
         orden.setFechaRecepcion(LocalDateTime.now());
 
-        // Módulo 15: Sumar deuda en la cuenta corriente del proveedor
         Empresa empresa = orden.getEmpresa();
         if (empresa.getModulosActivos().contains(CodigoModulo.M15_PROVEEDORES_CTA_CTE)) {
             Proveedor proveedor = orden.getProveedor();
@@ -125,10 +184,9 @@ public class ComprasService {
         }
 
         OrdenCompra guardada = ordenCompraRepository.save(orden);
+        bovedaService.sellarOrdenCompra(guardada);
 
-        // Disparar evento para que el módulo de Inventario sume el stock y actualice el costo
         eventPublisher.publishEvent(new MercaderiaRecibidaEvent(guardada));
-
         return guardada;
     }
 }

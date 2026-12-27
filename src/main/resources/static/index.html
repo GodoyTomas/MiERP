@@ -20,9 +20,12 @@
         </div>
 
         <div class="tenant-selector-box">
-            <label for="tenantSelect">EMPRESA ACTIVA (TENANT)</label>
+            <label for="tenantSelect">EMPRESA ACTIVA (JWT TENANT)</label>
             <select id="tenantSelect" onchange="cambiarEmpresaActiva()"></select>
-            <button class="btn-outline-sm" onclick="mostrarVista('onboarding')">+ Nueva Empresa (Onboarding)</button>
+            <div style="display:flex; gap:0.35rem; margin-top:0.4rem;">
+                <button class="btn-outline-sm" onclick="abrirModalLoginZeroTrust()">🔑 Cambiar Cuenta</button>
+                <button class="btn-outline-sm" onclick="mostrarVista('onboarding')">+ Nueva Empresa</button>
+            </div>
         </div>
 
         <nav class="nav-menu">
@@ -33,11 +36,14 @@
             <a href="#" class="nav-item" data-view="analitica" data-mod="M49_INDICADORES_KPI" onclick="return mostrarVista('analitica', event)">
                 <span>📊</span> Power BI Studio & 360° <span class="tag-ia">BI</span>
             </a>
+            <a href="#" class="nav-item" data-view="verticales" data-mod="M01_DASHBOARD_PRINCIPAL" onclick="return mostrarVista('verticales', event)">
+                <span>🚀</span> Hub Verticales 2027 <span class="tag-ia">NEW</span>
+            </a>
             <a href="#" class="nav-item" data-view="catalogo" onclick="return mostrarVista('catalogo', event)">
-                <span>🧩</span> Matriz 66 Módulos <span id="badgeModulosCount" class="nav-badge">0/66</span>
+                <span>🧩</span> Matriz Módulos <span id="badgeModulosCount" class="nav-badge">0/65</span>
             </a>
             <a href="#" class="nav-item" data-view="ia" data-mod="M52_ASISTENTE_IA" onclick="return mostrarVista('ia', event)">
-                <span>🤖</span> IA Agéntica, OCR & CashFlow <span class="tag-ia">IA</span>
+                <span>🤖</span> IA Agéntica, Vision & CashFlow <span class="tag-ia">IA</span>
             </a>
 
             <div class="nav-section">OPERACIONES COMERCIALES</div>
@@ -55,7 +61,7 @@
             </a>
 
             <div class="nav-section">FINANZAS, RRHH & PLANTA</div>
-            <a href="#" class="nav-item" data-view="finanzas" data-mod="M26_CONTABILIDAD_GENERAL" onclick="return mostrarVista('finanzas', event)">
+            <a href="#" class="nav-item" data-view="finanzas" data-mod-any="M26_CONTABILIDAD_GENERAL,M27_TESORERIA,M28_CAJA_BANCOS" onclick="return mostrarVista('finanzas', event)">
                 <span>⚖️</span> Contabilidad, USD & Bancos
             </a>
             <a href="#" class="nav-item" data-view="rrhh" data-mod="M34_GESTION_EMPLEADOS" onclick="return mostrarVista('rrhh', event)">
@@ -183,8 +189,37 @@
                                 <option value="MICRO">Microemprendimiento</option>
                                 <option value="PYME" selected>PyME</option>
                                 <option value="MEDIANA">Empresa Mediana</option>
-                                <option value="GRAN_EMPRESA">Gran Empresa / Corporación (66/66)</option>
+                                <option value="GRAN_EMPRESA">Gran Empresa / Corporación</option>
                             </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Vertical / Rubro de Negocio *</label>
+                            <select id="empVertical">
+                                <option value="COMERCIO_RETAIL">Comercio & Retail Omnicanal</option>
+                                <option value="INDUSTRIA_MANUFACTURA">Industria & Manufactura 4.0</option>
+                                <option value="SERVICIOS_AGENCIA">Servicios Profesionales / Agencias / Software</option>
+                                <option value="DISTRIBUCION_LOGISTICA">Distribución, Mayoristas & Logística</option>
+                                <option value="AGRO_BIOINDUSTRIA">Agro & Bioindustria</option>
+                                <option value="CONSTRUCCION_OBRAS">Construcción & Obras</option>
+                                <option value="SALUD_FARMACIA">Salud, Clínicas & Farmacias</option>
+                                <option value="HOLDING_MULTIEMPRESA">Holding Multi-Empresa</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Plan Comercial</label>
+                            <select id="empPlan">
+                                <option value="STARTER">Starter</option>
+                                <option value="PRO" selected>Pro (IA & BI)</option>
+                                <option value="ENTERPRISE_AI">Enterprise AI (Suite Completa)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Email Administrador Inicial *</label>
+                            <input type="email" id="empAdminEmail" placeholder="admin@miempresa.com.ar">
+                        </div>
+                        <div class="form-group">
+                            <label>Contraseña Inicial (mín. 8 car.)</label>
+                            <input type="password" id="empAdminPass" value="MiERP2026!">
                         </div>
                     </div>
 
@@ -270,8 +305,10 @@ Subtotal Neto: $1.250.000,00
 IVA 21%: $262.500,00
 IMPORTE TOTAL: $1.512.500,00
 CAE N°: 74519827364510</textarea>
-                    <div class="btn-row" style="margin-top:0.85rem;">
-                        <button class="btn-primary" onclick="procesarFacturaOcr()">🔍 Extraer y Validar CAE (OCR)</button>
+                    <div class="btn-row" style="margin-top:0.85rem; flex-wrap:wrap;">
+                        <button class="btn-primary" onclick="procesarFacturaOcr()">🔍 Extraer Texto (OCR)</button>
+                        <input type="file" id="ocrImagenFile" accept="image/png,image/jpeg,image/webp" style="max-width:220px; font-size:0.78rem;">
+                        <button class="btn-secondary" onclick="procesarImagenOcrGemini()">📷 OCR Foto/Imagen (Gemini Vision)</button>
                     </div>
                     <div id="ocrResultadoBox" style="margin-top:1rem;"></div>
                 </div>
@@ -475,13 +512,27 @@ CAE N°: 74519827364510</textarea>
                         <h4>🚚 Gestión de Proveedores, Órdenes de Compra y Recepción (M13 - M17)</h4>
                         <p class="text-muted">Al registrar la recepción conforme, <code>MercaderiaRecibidaEvent</code> actualiza el costo, suma stock, genera asiento en Libro Diario y encola evento Outbox.</p>
                     </div>
-                    <button class="btn-primary" onclick="ejecutarReposicionIA()">+ Generar OC Reposición</button>
+                    <button class="btn-primary" onclick="generarReposicionCompras()">+ Generar OC Reposición</button>
                 </div>
                 <table class="erp-table">
                     <thead>
                     <tr><th>Orden #</th><th>Proveedor</th><th>CUIT</th><th>Estado</th><th>Total Estimado</th><th>Acción</th></tr>
                     </thead>
                     <tbody id="tablaCompras"></tbody>
+                </table>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><h4>🏢 Padrón y Alta de Proveedores (M14)</h4></div>
+                <form onsubmit="crearProveedor(event)" class="form-grid" style="margin-bottom:0.85rem;">
+                    <input type="text" id="provRazon" required placeholder="Razón Social Proveedor">
+                    <input type="text" id="provCuit" required placeholder="CUIT (Ej: 30-71548921-4)">
+                    <input type="number" id="provPlazo" value="30" placeholder="Plazo pago (días)">
+                    <button type="submit" class="btn-primary">+ Alta Proveedor</button>
+                </form>
+                <table class="erp-table">
+                    <thead><tr><th>Proveedor</th><th>CUIT</th><th>Plazo</th><th>Calificación</th><th>Deuda Cta. Cte.</th></tr></thead>
+                    <tbody id="tablaProveedores"></tbody>
                 </table>
             </div>
         </section>
@@ -564,7 +615,10 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
                     <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/rrhh/libro-sueldos-f931', 'libro-sueldos-f931.csv')">📥 Exportar Libro F.931 (CSV)</button>
                 </div>
                 <div class="form-grid" style="margin-bottom: 1rem;">
-                    <input type="text" id="rrhhNombre" placeholder="Apellido y Nombre (Ej: Pérez Juan)">
+                    <select id="rrhhEmpleadoSelect" onchange="seleccionarEmpleadoRrhh()">
+                        <option value="">+ Nuevo empleado (ingresar nombre)</option>
+                    </select>
+                    <input type="text" id="rrhhNombre" placeholder="Apellido y Nombre (si es nuevo)">
                     <input type="text" id="rrhhCargo" placeholder="Cargo (Ej: Analista Contable)">
                     <input type="number" id="rrhhBasico" placeholder="Sueldo Básico Bruto ($)" value="950000">
                     <label class="check-card" style="padding:0.55rem 0.75rem;">
@@ -585,10 +639,19 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
         <!-- 11. PRODUCCIÓN -->
         <section id="vista-produccion" class="vista-section">
             <div class="card">
-                <div class="card-header">
-                    <h4>🏭 Órdenes de Fabricación, Fórmulas BOM y Control de Calidad (Módulos 40 - 46)</h4>
-                    <p class="text-muted">Planificación de materiales (MRP), cálculo de costos industriales y dictamen de calidad de lotes producidos.</p>
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>🏭 Órdenes de Fabricación, Fórmulas BOM, MRP Real y Control de Calidad (Módulos 40 - 46)</h4>
+                        <p class="text-muted">Al cerrar Calidad, descuenta materias primas BOM, ingresa terminados al stock y sella el lote con Ed25519.</p>
+                    </div>
+                    <button class="btn-secondary" onclick="calcularMrpPlanta()">⚙️ Explosión MRP Real</button>
                 </div>
+                <form onsubmit="lanzarNuevaOrdenProduccion(event)" class="form-grid" style="margin-bottom:1rem;">
+                    <select id="prodFormulaSelect" required></select>
+                    <input type="number" id="prodCantidadLote" value="10" min="1" required placeholder="Cantidad a fabricar">
+                    <button type="submit" class="btn-primary">+ Lanzar Orden de Producción</button>
+                </form>
+                <div id="mrpResultadoBox" style="margin-bottom:1rem;"></div>
                 <table class="erp-table">
                     <thead>
                     <tr><th>Orden #</th><th>Fórmula BOM</th><th>Planificado</th><th>Aprobado Calidad</th><th>Costo Lote</th><th>Estado</th><th>Acción</th></tr>
@@ -993,6 +1056,31 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
                 </div>
 
                 <div class="card">
+                    <div class="card-header">
+                        <h4>⚡ Dynamic Pricing IA — Escudo Anti-Inflación por SKU</h4>
+                        <p class="text-muted">Recalculá precios sugeridos ante subas del USD/costos y aplicalos en 1 clic para proteger tus márgenes.</p>
+                    </div>
+                    <div class="form-grid" style="margin-bottom:0.85rem;">
+                        <div class="form-group">
+                            <label>Variación Dólar / Reposición (%)</label>
+                            <input type="number" id="dpVarUsd" value="12">
+                        </div>
+                        <div class="form-group">
+                            <label>Margen Bruto Objetivo (%)</label>
+                            <input type="number" id="dpMargenObj" value="38">
+                        </div>
+                        <div class="form-group" style="display:flex; align-items:flex-end;">
+                            <button class="btn-primary" style="width:100%;" onclick="calcularDynamicPricingIa()">⚡ Calcular Precios IA</button>
+                        </div>
+                    </div>
+                    <div id="dpResumenBox" style="margin-bottom:0.6rem;"></div>
+                    <table class="erp-table">
+                        <thead><tr><th>Producto</th><th>Costo Proy. USD</th><th>Precio Actual</th><th>Sugerido IA</th><th>Estado</th><th>Acción</th></tr></thead>
+                        <tbody id="tablaDynamicPricing"></tbody>
+                    </table>
+                </div>
+
+                <div class="card">
                     <div class="card-header"><h4>🏆 Objetivos Estratégicos OKRs & Metas Trimestrales</h4></div>
                     <form onsubmit="crearNuevoOkr(event)" class="form-grid" style="margin-bottom:1rem;">
                         <input type="text" id="okrTitulo" required placeholder="Ej: Aumentar Margen Bruto Q1">
@@ -1018,16 +1106,130 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
             </div>
         </section>
 
+        <!-- 15. HUB MULTI-VERTICAL FUTURISTA 2027 -->
+        <section id="vista-verticales" class="vista-section">
+            <div class="card" style="border-color:#a855f766;">
+                <div class="card-header">
+                    <h4>🚀 Hub Multi-Vertical Futurista — Capacidades Especializadas por Tipo de Empresa</h4>
+                    <p class="text-muted">MiERP adapta flujos, controles criptográficos e inteligencia a cada vertical: Comercio 3.0, Industria 4.0, Servicios/Agencias y Logística.</p>
+                </div>
+                <div id="verticalPerfilBox" class="kpi-grid"></div>
+            </div>
+
+            <div class="grid-2-cols">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>💼 Servicios, Agencias & Construcción: Proyectos & Abonos Recurrentes</h4>
+                        <p class="text-muted">Controlá horas imputadas, cláusulas IPC/USD MEP y rentabilidad neta por proyecto en tiempo real.</p>
+                    </div>
+                    <form onsubmit="crearProyectoVertical(event)" class="form-grid" style="margin-bottom:0.85rem;">
+                        <input type="text" id="pryNombre" required placeholder="Nombre proyecto o abono">
+                        <input type="text" id="pryCliente" required placeholder="Cliente">
+                        <input type="number" id="pryPresup" required value="1800000" placeholder="Presupuesto ($)">
+                        <select id="pryModalidad">
+                            <option value="PROYECTO_CERRADO">Proyecto Cerrado</option>
+                            <option value="ABONO_RECURRENTE">Abono Recurrente</option>
+                            <option value="HORAS_CONSUMIDAS">Por Horas</option>
+                            <option value="CERTIFICACION_OBRA">Certificación de Obra</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Nuevo Proyecto</button>
+                    </form>
+                    <table class="erp-table">
+                        <thead><tr><th>Proyecto / Cliente</th><th>Modalidad</th><th>Horas</th><th>Margen %</th><th>Salud</th><th>Acción</th></tr></thead>
+                        <tbody id="tablaProyectosVertical"></tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>💵 Comercio / Retail POS 3.0: Apertura & Arqueo Ciego de Caja</h4>
+                        <p class="text-muted">Control de turnos de caja, ventas efectivo vs. QR/tarjeta y detección automática de diferencias.</p>
+                    </div>
+                    <div class="ia-input-row" style="margin-bottom:0.85rem;">
+                        <input type="number" id="cajaSaldoApertura" value="50000" placeholder="Saldo inicial ($)">
+                        <button class="btn-primary" onclick="abrirTurnoCajaPos()">🔓 Abrir Turno Caja</button>
+                    </div>
+                    <table class="erp-table">
+                        <thead><tr><th>Cajero</th><th>Apertura</th><th>Efectivo</th><th>Digital</th><th>Estado / Dif.</th><th>Acción</th></tr></thead>
+                        <tbody id="tablaCajasPos"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h4>🚚 Distribución & Logística: Hojas de Ruta con Prueba de Entrega (PoD) Ed25519</h4>
+                    <p class="text-muted">Cada entrega confirmada queda firmada criptográficamente con Ed25519 para impedir desconocimientos o fraudes logísticos.</p>
+                </div>
+                <form onsubmit="crearHojaRutaVertical(event)" class="form-grid" style="margin-bottom:0.85rem;">
+                    <input type="text" id="rutaDestinatario" required placeholder="Destinatario / Cliente">
+                    <input type="text" id="rutaDireccion" required placeholder="Dirección y Zona">
+                    <input type="text" id="rutaChofer" required placeholder="Vehículo y Chofer">
+                    <input type="number" id="rutaKm" value="22" placeholder="Km est.">
+                    <button type="submit" class="btn-primary">+ Despachar Ruta</button>
+                </form>
+                <table class="erp-table">
+                    <thead><tr><th>Ruta</th><th>Destinatario / Zona</th><th>Vehículo / Chofer</th><th>Estado</th><th>Receptor / Firma Ed25519</th><th>Acción</th></tr></thead>
+                    <tbody id="tablaEntregasVertical"></tbody>
+                </table>
+            </div>
+        </section>
+
         <!-- TOOLTIP FLOTANTE INTERACTIVO ESTILO POWER BI -->
         <div id="pbiTooltip" class="pbi-tooltip"></div>
 
-        <!-- 13. SEGURIDAD JWT, 2FA TOTP, ESCUDO WAF ANTI-FRAUDE & AUDITORÍA HASH-CHAIN -->
+        <!-- 13. SEGURIDAD ZERO-TRUST: BÓVEDA Ed25519, CUATRO OJOS, CONEXIONES ANTI-MITM, WAF, JWT/2FA & LEDGER -->
         <section id="vista-seguridad" class="vista-section">
+            <!-- BÓVEDA CRIPTOGRÁFICA ZERO-TRUST & MODO BÚNKER -->
+            <div class="card" style="border-color:#38bdf866;">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h4>🔐 Bóveda Criptográfica Zero-Trust (Firmas Ed25519, Merkle Root & Conexiones Anti-MITM)</h4>
+                        <p class="text-muted">Sellado asimétrico inmutable de documentos/registros MySQL, verificación SHA-256 de conexiones en tránsito, Nonce Anti-Replay y Botón de Pánico.</p>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-primary" onclick="auditarBovedaEd25519()">🔍 Auditar Documentos vs MySQL</button>
+                        <button class="btn-secondary" onclick="probarAtaqueMitmEnVivo()">🧪 Simular MITM</button>
+                        <button class="btn-secondary" onclick="probarReplayAttackEnVivo()">🧪 Simular Replay</button>
+                        <button id="btnModoBunker" class="btn-secondary" style="border-color:var(--danger); color:var(--danger);" onclick="toggleModoBunker()">🚨 Activar Modo Búnker</button>
+                    </div>
+                </div>
+                <div id="bovedaCertificadoBox" class="kpi-grid" style="margin-bottom:0.85rem;"></div>
+                <div id="bovedaVeredictoBox" style="margin-bottom:0.85rem;"></div>
+                <table class="erp-table">
+                    <thead><tr><th>Tipo</th><th>Documento</th><th>Huella SHA-256</th><th>Firma Ed25519</th><th>MySQL Vivo</th><th>Estado / QR Público</th></tr></thead>
+                    <tbody id="tablaSellosBoveda"></tbody>
+                </table>
+            </div>
+
+            <!-- CONTROL DE PROCESOS CRÍTICOS: REGLA CUATRO OJOS (DUAL-APPROVAL) -->
+            <div class="card">
+                <div class="card-header">
+                    <h4>👁️ Control de Procesos Críticos — Regla "Cuatro Ojos" (Dual-Approval Ed25519)</h4>
+                    <p class="text-muted">Impide alterar procesos sensibles o auto-aprobar operaciones: exige firma criptográfica de un segundo responsable distinto al solicitante.</p>
+                </div>
+                <form onsubmit="crearProcesoCuatroOjos(event)" class="form-grid" style="margin-bottom:1rem;">
+                    <select id="procTipo">
+                        <option value="TRANSFERENCIA_ALTO_MONTO">Transferencia Alto Monto</option>
+                        <option value="MODIFICACION_LIMITE_CREDITO">Modificación Límite Crédito</option>
+                        <option value="CIERRE_CONTABLE">Cierre Contable Mensual</option>
+                        <option value="ANULACION_LOTE">Anulación Lote Producción</option>
+                    </select>
+                    <input type="text" id="procDesc" required placeholder="Descripción del proceso crítico">
+                    <input type="number" id="procMonto" value="3500000" placeholder="Monto ($)">
+                    <button type="submit" class="btn-primary">+ Iniciar Proceso</button>
+                </form>
+                <table class="erp-table">
+                    <thead><tr><th>Proceso</th><th>Descripción</th><th>Monto</th><th>Solicitante / Aprobador</th><th>Estado</th><th>Acciones Cuatro Ojos</th></tr></thead>
+                    <tbody id="tablaProcesosCriticos"></tbody>
+                </table>
+            </div>
+
             <div class="card">
                 <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <div>
                         <h4>🛡️ Escudo Perimetral WAF, Anti-Fraude, Anti-Malware & Anti-Espías</h4>
-                        <p class="text-muted">Protección activa contra SQL Injection, XSS, Malware/Ejecutables, SSRF, DDoS (Rate Limit), Fuerza Bruta y Fraude Contable.</p>
+                        <p class="text-muted">Protección activa contra SQL Injection, XSS, Malware/Ejecutables, SSRF, DDoS (Rate Limit), Fuerza Bruta, Secuestro JWT y Fraude Contable.</p>
                     </div>
                     <div class="btn-row">
                         <button class="btn-secondary" onclick="probarEscudoWafEnVivo()">🧪 Probar Bloqueo WAF</button>
@@ -1093,6 +1295,38 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
             </div>
         </section>
     </main>
+</div>
+
+<!-- MODAL DE LOGIN ZERO-TRUST (AUTENTICACIÓN JWT OBLIGATORIA) -->
+<div id="loginZeroTrustBackdrop" class="cmd-modal-backdrop" style="z-index:9999;">
+    <div class="cmd-modal" style="max-width:520px; padding:1.5rem;">
+        <h3 style="margin-bottom:0.35rem;">🔐 Acceso Zero-Trust — MiERP Enterprise</h3>
+        <p class="text-muted" style="font-size:0.84rem; margin-bottom:1rem;">Autenticación JWT obligatoria con RBAC por módulo y vínculo de dispositivo (Device Binding).</p>
+        <form onsubmit="iniciarSesionDesdeModal(event)">
+            <div class="form-group">
+                <label>Email Corporativo</label>
+                <input type="email" id="modalLoginEmail" value="admin@metalnea.com.ar" required>
+            </div>
+            <div class="form-group">
+                <label>Contraseña</label>
+                <input type="password" id="modalLoginPassword" value="MiERP2026!" required>
+            </div>
+            <div class="form-group">
+                <label>Código 2FA TOTP (solo si tenés 2FA activado)</label>
+                <input type="text" id="modalLoginTotp" placeholder="6 dígitos (opcional)">
+            </div>
+            <button type="submit" class="btn-primary" style="width:100%;">🔑 Ingresar con JWT Firmado</button>
+        </form>
+        <div id="modalLoginError" style="margin-top:0.75rem;"></div>
+        <hr style="border-color:var(--border); margin:1rem 0;">
+        <small class="text-muted" style="display:block; margin-bottom:0.5rem;">Accesos rápidos demo (autenticación JWT real contra MySQL):</small>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.45rem;">
+            <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('admin@metalnea.com.ar', 'MiERP2026!')">🏭 MetalNEA (ADMIN)</button>
+            <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('admin@posadastech.com.ar', 'MiERP2026!')">🏪 Posadas Tech (PyME)</button>
+            <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('ventas@metalnea.com.ar', 'MiERP2026!')">🖥️ Vendedor POS (RBAC)</button>
+            <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('cfo@metalnea.com.ar', 'MiERP2026!')">📊 CFO (2da Firma)</button>
+        </div>
+    </div>
 </div>
 
 <!-- COMMAND PALETTE MODAL (Ctrl + K) -->

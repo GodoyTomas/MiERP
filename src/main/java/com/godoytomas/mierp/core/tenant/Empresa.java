@@ -34,9 +34,19 @@ public class Empresa {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 25)
-    private TamanoEmpresa tamano; // PYME, MEDIANA, GRAN_EMPRESA
+    private TamanoEmpresa tamano; // MICRO, PYME, MEDIANA, GRAN_EMPRESA
 
-    // Características operativas que definen qué módulos de los 66 se activan
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(length = 35)
+    private VerticalEmpresa vertical = VerticalEmpresa.COMERCIO_RETAIL;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(length = 25)
+    private PlanComercial planComercial = PlanComercial.PRO;
+
+    // Características operativas que definen qué módulos se activan automáticamente
     private boolean manejaStock;
     private boolean tienePuntoDeVenta;
     private boolean realizaManufactura;
@@ -57,4 +67,15 @@ public class Empresa {
 
     public enum CondicionIva { RESPONSABLE_INSCRIPTO, MONOTRIBUTO, EXENTO }
     public enum TamanoEmpresa { MICRO, PYME, MEDIANA, GRAN_EMPRESA }
+    public enum VerticalEmpresa {
+        COMERCIO_RETAIL,
+        INDUSTRIA_MANUFACTURA,
+        SERVICIOS_AGENCIA,
+        DISTRIBUCION_LOGISTICA,
+        AGRO_BIOINDUSTRIA,
+        CONSTRUCCION_OBRAS,
+        SALUD_FARMACIA,
+        HOLDING_MULTIEMPRESA
+    }
+    public enum PlanComercial { STARTER, PRO, ENTERPRISE_AI }
 }

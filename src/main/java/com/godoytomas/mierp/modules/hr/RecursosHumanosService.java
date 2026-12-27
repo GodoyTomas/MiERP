@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.hr;
 
+import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
 import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,13 +18,16 @@ public class RecursosHumanosService {
     private final EmpleadoRepository empleadoRepository;
     private final LiquidacionSueldoRepository liquidacionRepository;
     private final RegistroAsistenciaRepository asistenciaRepository;
+    private final BovedaCriptograficaService bovedaService;
 
     public RecursosHumanosService(EmpleadoRepository empleadoRepository,
                                   LiquidacionSueldoRepository liquidacionRepository,
-                                  RegistroAsistenciaRepository asistenciaRepository) {
+                                  RegistroAsistenciaRepository asistenciaRepository,
+                                  BovedaCriptograficaService bovedaService) {
         this.empleadoRepository = empleadoRepository;
         this.liquidacionRepository = liquidacionRepository;
         this.asistenciaRepository = asistenciaRepository;
+        this.bovedaService = bovedaService;
     }
 
     @Transactional
@@ -117,7 +121,9 @@ public class RecursosHumanosService {
                 .pagado(false)
                 .build();
 
-        return liquidacionRepository.save(recibo);
+        LiquidacionSueldo guardada = liquidacionRepository.save(recibo);
+        bovedaService.sellarLiquidacionSueldo(guardada);
+        return guardada;
     }
 
     /**
@@ -133,12 +139,12 @@ public class RecursosHumanosService {
         sb.append("Periodo;CUIL;Legajo;Apellido_Nombre;Convenio;Basico;Antiguedad_y_Extras;Presentismo_y_SAC;Bruto_Remunerativo;SIPA_11;PAMI_3;ObraSocial_3;Total_Descuentos;Neto_A_Pagar\n");
         for (LiquidacionSueldo l : lista) {
             Empleado e = l.getEmpleado();
-            String nombre = e != null ? (e.getApellido() + " " + e.getNombre()).replace(";", ",") : "";
-            sb.append(l.getPeriodoAnioMes()).append(';')
-                    .append(e != null ? e.getCuil() : "").append(';')
-                    .append(e != null ? e.getLegajo() : "").append(';')
+            String nombre = sanitizarCsv(e != null ? (e.getApellido() + " " + e.getNombre()) : "");
+            sb.append(sanitizarCsv(l.getPeriodoAnioMes())).append(';')
+                    .append(sanitizarCsv(e != null ? e.getCuil() : "")).append(';')
+                    .append(sanitizarCsv(e != null ? e.getLegajo() : "")).append(';')
                     .append(nombre).append(';')
-                    .append(e != null && e.getConvenioColectivo() != null ? e.getConvenioColectivo().replace(";", ",") : "").append(';')
+                    .append(sanitizarCsv(e != null ? e.getConvenioColectivo() : "")).append(';')
                     .append(l.getSueldoBasico()).append(';')
                     .append(l.getAdicionalAntiguedad()).append(';')
                     .append(l.getAdicionalPresentismo()).append(';')
@@ -150,5 +156,15 @@ public class RecursosHumanosService {
                     .append(l.getNetoACobrar()).append('\n');
         }
         return sb.toString();
+    }
+
+    private String sanitizarCsv(String v) {
+        if (v == null) return "";
+        String clean = v.replace(";", ",").replace("\r", " ").replace("\n", " ");
+        if (!clean.isEmpty()) {
+            char c = clean.charAt(0);
+            if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t') return "'" + clean;
+        }
+        return clean;
     }
 }

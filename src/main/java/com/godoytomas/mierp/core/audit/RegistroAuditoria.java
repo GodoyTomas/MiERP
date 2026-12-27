@@ -58,4 +58,14 @@ public class RegistroAuditoria {
     @Builder.Default
     @Column(nullable = false, updatable = false)
     private LocalDateTime fechaHora = LocalDateTime.now();
+
+    @PreUpdate
+    private void impedirModificacion() {
+        throw new IllegalStateException("Violación de Inmutabilidad: Un registro de auditoría no puede modificarse.");
+    }
+
+    @PreRemove
+    private void impedirEliminacion() {
+        throw new IllegalStateException("Violación de Inmutabilidad: Un registro de auditoría no puede eliminarse.");
+    }
 }

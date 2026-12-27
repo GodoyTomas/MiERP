@@ -2,6 +2,7 @@ package com.godoytomas.mierp.modules.automation;
 
 import com.godoytomas.mierp.core.audit.Auditable;
 import com.godoytomas.mierp.core.security.AntiFraudeService;
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -42,21 +43,21 @@ public class AutomatizacionController {
 
     @GetMapping("/workflows")
     @RequiereModulo(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)
-    public ResponseEntity<List<ReglaWorkflow>> listarWorkflows(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(workflowRepository.findByEmpresaIdOrderByIdDesc(empresaId));
+    public ResponseEntity<List<ReglaWorkflow>> listarWorkflows() {
+        return ResponseEntity.ok(workflowRepository.findByEmpresaIdOrderByIdDesc(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/workflows")
     @RequiereModulo(CodigoModulo.M53_AUTOMATIZACION_PROCESOS)
     @Auditable(modulo = "M53_AUTOMATIZACION_PROCESOS", accion = "CREAR_WORKFLOW_NOCODE")
-    public ResponseEntity<ReglaWorkflow> crearWorkflow(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody ReglaWorkflow regla) {
+    public ResponseEntity<ReglaWorkflow> crearWorkflow(@RequestBody ReglaWorkflow regla) {
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
         if (regla.getNombre() == null || regla.getNombre().isBlank()) {
             throw new IllegalArgumentException("El nombre de la regla de workflow es obligatorio.");
         }
+        regla.setId(null); // Prevenir Mass Assignment
         regla.setEmpresa(empresa);
         if (regla.getDisparador() == null) regla.setDisparador(ReglaWorkflow.TipoDisparador.VENTA_ALTO_MONTO);
         if (regla.getAccion() == null) regla.setAccion(ReglaWorkflow.TipoAccion.NOTIFICAR_GERENCIA);
@@ -67,20 +68,19 @@ public class AutomatizacionController {
 
     @GetMapping("/webhooks")
     @RequiereModulo(CodigoModulo.M61_API_INTEGRACIONES)
-    public ResponseEntity<List<WebhookSubscripcion>> listarWebhooks(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(webhookRepository.findByEmpresaIdAndActivoTrue(empresaId));
+    public ResponseEntity<List<WebhookSubscripcion>> listarWebhooks() {
+        return ResponseEntity.ok(webhookRepository.findByEmpresaIdAndActivoTrue(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/webhooks")
     @RequiereModulo(CodigoModulo.M61_API_INTEGRACIONES)
     @Auditable(modulo = "M61_API_INTEGRACIONES", accion = "REGISTRAR_WEBHOOK")
-    public ResponseEntity<WebhookSubscripcion> registrarWebhook(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestBody WebhookSubscripcion webhook) {
+    public ResponseEntity<WebhookSubscripcion> registrarWebhook(@RequestBody WebhookSubscripcion webhook) {
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
-        // Escudo Anti-SSRF: impide URLs hacia localhost, LAN interna o metadata cloud
         antiFraudeService.validarUrlWebhookSegura(empresaId, webhook.getUrlDestino());
+        webhook.setId(null); // Prevenir Mass Assignment
         webhook.setEmpresa(empresa);
         if (webhook.getNombreIntegracion() == null || webhook.getNombreIntegracion().isBlank()) {
             webhook.setNombreIntegracion("Integración Externa");
@@ -97,22 +97,21 @@ public class AutomatizacionController {
 
     @GetMapping("/outbox")
     @RequiereModulo(CodigoModulo.M61_API_INTEGRACIONES)
-    public ResponseEntity<List<EventoOutbox>> listarOutbox(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(outboxRepository.findByEmpresaIdOrderByIdDesc(empresaId));
+    public ResponseEntity<List<EventoOutbox>> listarOutbox() {
+        return ResponseEntity.ok(outboxRepository.findByEmpresaIdOrderByIdDesc(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/outbox/procesar")
     @RequiereModulo(CodigoModulo.M61_API_INTEGRACIONES)
-    public ResponseEntity<Map<String, Object>> procesarOutbox(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(automatizacionService.procesarOutboxPendiente(empresaId));
+    public ResponseEntity<Map<String, Object>> procesarOutbox() {
+        return ResponseEntity.ok(automatizacionService.procesarOutboxPendiente(TenantContext.getEmpresaId()));
     }
 
     @PostMapping("/ecommerce/sync")
     @RequiereModulo(CodigoModulo.M66_ECOMMERCE)
     @Auditable(modulo = "M66_ECOMMERCE", accion = "SYNC_ECOMMERCE")
-    public ResponseEntity<Map<String, Object>> sincronizarEcommerce(
-            @RequestHeader("X-Empresa-Id") Long empresaId,
-            @RequestParam(defaultValue = "TIENDANUBE") String canal) {
+    public ResponseEntity<Map<String, Object>> sincronizarEcommerce(@RequestParam(defaultValue = "TIENDANUBE") String canal) {
+        Long empresaId = TenantContext.getEmpresaId();
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
         return ResponseEntity.ok(automatizacionService.sincronizarCatalogoEcommerce(empresa, canal));

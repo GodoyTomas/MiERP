@@ -14,12 +14,14 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuditoriaService {
 
     public static final String GENESIS_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 
+    private final ConcurrentHashMap<Long, Object> tenantChainLocks = new ConcurrentHashMap<>();
     private final RegistroAuditoriaRepository auditoriaRepository;
     private final EmpresaRepository empresaRepository;
 
@@ -35,41 +37,42 @@ public class AuditoriaService {
         if (empresaId == null) {
             return null;
         }
-        Empresa empresa = empresaRepository.findById(empresaId).orElse(null);
-        if (empresa == null) {
-            return null;
+        // Serializar escrituras encadenadas SHA-256 por tenant para evitar race conditions
+        Object lock = tenantChainLocks.computeIfAbsent(empresaId, k -> new Object());
+        synchronized (lock) {
+            Empresa empresa = empresaRepository.findById(empresaId).orElse(null);
+            if (empresa == null) {
+                return null;
+            }
+
+            String hashAnterior = auditoriaRepository.findTopByEmpresaIdOrderByIdDesc(empresaId)
+                    .map(RegistroAuditoria::getHashActual)
+                    .orElse(GENESIS_HASH);
+
+            LocalDateTime fecha = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+            String usuarioNorm = (usuario != null && !usuario.isBlank()) ? usuario : "SISTEMA";
+            String detalleNorm = detalle != null ? (detalle.length() > 490 ? detalle.substring(0, 490) : detalle) : "";
+
+            String hashActual = calcularSha256(empresaId, usuarioNorm, modulo, accion, entidadAfectada, entidadId, detalleNorm, fecha, hashAnterior);
+
+            RegistroAuditoria registro = RegistroAuditoria.builder()
+                    .empresa(empresa)
+                    .usuario(usuarioNorm)
+                    .modulo(modulo)
+                    .accion(accion)
+                    .entidadAfectada(entidadAfectada)
+                    .entidadId(entidadId)
+                    .detalle(detalleNorm)
+                    .ipOrigen(ipOrigen)
+                    .hashAnterior(hashAnterior)
+                    .hashActual(hashActual)
+                    .fechaHora(fecha)
+                    .build();
+
+            return auditoriaRepository.save(registro);
         }
-
-        String hashAnterior = auditoriaRepository.findTopByEmpresaIdOrderByIdDesc(empresaId)
-                .map(RegistroAuditoria::getHashActual)
-                .orElse(GENESIS_HASH);
-
-        LocalDateTime fecha = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        String usuarioNorm = (usuario != null && !usuario.isBlank()) ? usuario : "SISTEMA";
-        String detalleNorm = detalle != null ? (detalle.length() > 490 ? detalle.substring(0, 490) : detalle) : "";
-
-        String hashActual = calcularSha256(empresaId, usuarioNorm, modulo, accion, entidadAfectada, entidadId, detalleNorm, fecha, hashAnterior);
-
-        RegistroAuditoria registro = RegistroAuditoria.builder()
-                .empresa(empresa)
-                .usuario(usuarioNorm)
-                .modulo(modulo)
-                .accion(accion)
-                .entidadAfectada(entidadAfectada)
-                .entidadId(entidadId)
-                .detalle(detalleNorm)
-                .ipOrigen(ipOrigen)
-                .hashAnterior(hashAnterior)
-                .hashActual(hashActual)
-                .fechaHora(fecha)
-                .build();
-
-        return auditoriaRepository.save(registro);
     }
 
-    /**
-     * Verifica criptográficamente que ningún registro histórico de auditoría fue alterado o borrado.
-     */
     @Transactional(readOnly = true)
     public Map<String, Object> verificarIntegridadCadena(Long empresaId) {
         List<RegistroAuditoria> cadena = auditoriaRepository.findByEmpresaIdOrderByIdAsc(empresaId);

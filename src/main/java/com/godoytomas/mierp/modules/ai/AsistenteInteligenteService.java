@@ -312,8 +312,9 @@ public class AsistenteInteligenteService {
             for (String modelo : List.of(geminiModel, "gemini-3-flash-preview")) {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                                + modelo + ":generateContent?key=" + geminiApiKey.trim()))
+                                + modelo + ":generateContent"))
                         .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", geminiApiKey.trim())
                         .timeout(Duration.ofSeconds(18))
                         .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                         .build();
@@ -331,6 +332,67 @@ public class AsistenteInteligenteService {
             // Si la API externa no responde, cae con elegancia al motor local
         }
         return null;
+    }
+
+    /**
+     * FUNCIÓN FUTURISTA: OCR Multimodal Real usando Gemini Vision sobre foto/escaneo de factura (PNG/JPEG/WebP).
+     */
+    public ConsultaAsistenteDTO.OcrFacturaResultado procesarFacturaImagenGeminiVision(String imagenBase64, String mimeType) {
+        if (imagenBase64 == null || imagenBase64.isBlank()) {
+            throw new IllegalArgumentException("Debés subir una imagen válida de la factura (PNG, JPEG o WebP).");
+        }
+        String mime = (mimeType != null && !mimeType.isBlank()) ? mimeType.trim().toLowerCase() : "image/jpeg";
+        if (!mime.equals("image/jpeg") && !mime.equals("image/png") && !mime.equals("image/webp") && !mime.equals("application/pdf")) {
+            throw new IllegalArgumentException("Tipo de archivo no soportado para OCR Vision: " + mime);
+        }
+        String cleanB64 = imagenBase64.contains(",") ? imagenBase64.substring(imagenBase64.indexOf(',') + 1) : imagenBase64;
+        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+            throw new IllegalStateException("Para OCR Multimodal con imagen configurá GEMINI_API_KEY en application-secret.properties.");
+        }
+
+        try {
+            String prompt = "Extraé el texto literal de esta factura o comprobante fiscal argentino (razón social emisor, CUIT, tipo FACTURA A/B/C, número 0001-00000000, fecha, subtotal neto, IVA, importe total y CAE de 14 dígitos). Devolvé únicamente el texto plano estructurado en líneas claras.";
+            Map<String, Object> inlineData = Map.of("mime_type", mime, "data", cleanB64);
+            Map<String, Object> body = Map.of(
+                    "contents", List.of(Map.of(
+                            "role", "user",
+                            "parts", List.of(
+                                    Map.of("text", prompt),
+                                    Map.of("inline_data", inlineData)
+                            )
+                    ))
+            );
+            String jsonBody = objectMapper.writeValueAsString(body);
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+
+            for (String modelo : List.of(geminiModel, "gemini-3-flash-preview")) {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
+                                + modelo + ":generateContent"))
+                        .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", geminiApiKey.trim())
+                        .timeout(Duration.ofSeconds(25))
+                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                        .build();
+
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    JsonNode root = objectMapper.readTree(response.body());
+                    String textoExtraido = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+                    if (!textoExtraido.isBlank()) {
+                        OcrFacturaService ocrParser = new OcrFacturaService();
+                        ConsultaAsistenteDTO.OcrFacturaResultado res = ocrParser.extraerDatosFactura(textoExtraido);
+                        res.getObservaciones().add(0, "Procesado por Gemini Vision Multimodal (" + modelo + ").");
+                        return res;
+                    }
+                }
+            }
+            throw new IllegalStateException("Gemini Vision no pudo extraer texto legible de la imagen.");
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Error procesando imagen con Gemini Vision: " + ex.getMessage(), ex);
+        }
     }
 
     private Map<String, Object> crearAnomalia(String severidad, String tipo, String titulo, String detalle) {

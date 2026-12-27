@@ -1,12 +1,15 @@
 package com.godoytomas.mierp.modules.sales;
 
 import com.godoytomas.mierp.core.security.AntiFraudeService;
+import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
 import com.godoytomas.mierp.core.tenant.RecursoNoEncontradoException;
 import com.godoytomas.mierp.core.tenant.Sucursal;
 import com.godoytomas.mierp.core.tenant.SucursalRepository;
+import com.godoytomas.mierp.modules.inventory.Deposito;
+import com.godoytomas.mierp.modules.inventory.DepositoRepository;
 import com.godoytomas.mierp.modules.inventory.Producto;
 import com.godoytomas.mierp.modules.inventory.ProductoRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -19,48 +22,67 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class FacturacionService {
 
+    private static final BigDecimal CIEN = new BigDecimal("100");
+    private final ConcurrentHashMap<Long, Object> tenantInvoiceLocks = new ConcurrentHashMap<>();
+
     private final ComprobanteVentaRepository comprobanteRepository;
     private final ClienteRepository clienteRepository;
     private final EmpresaRepository empresaRepository;
     private final SucursalRepository sucursalRepository;
+    private final DepositoRepository depositoRepository;
     private final ProductoRepository productoRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final AntiFraudeService antiFraudeService;
+    private final BovedaCriptograficaService bovedaService;
 
     public FacturacionService(ComprobanteVentaRepository comprobanteRepository,
                               ClienteRepository clienteRepository,
                               EmpresaRepository empresaRepository,
                               SucursalRepository sucursalRepository,
+                              DepositoRepository depositoRepository,
                               ProductoRepository productoRepository,
                               ApplicationEventPublisher eventPublisher,
-                              AntiFraudeService antiFraudeService) {
+                              AntiFraudeService antiFraudeService,
+                              BovedaCriptograficaService bovedaService) {
         this.comprobanteRepository = comprobanteRepository;
         this.clienteRepository = clienteRepository;
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
+        this.depositoRepository = depositoRepository;
         this.productoRepository = productoRepository;
         this.eventPublisher = eventPublisher;
         this.antiFraudeService = antiFraudeService;
+        this.bovedaService = bovedaService;
     }
 
     @Transactional
     public ComprobanteVenta emitirComprobante(Long empresaId, ComprobanteVenta comprobante, Long depositoId, boolean enCuentaCorriente) {
+        Object lock = tenantInvoiceLocks.computeIfAbsent(empresaId, k -> new Object());
+        synchronized (lock) {
+            return emitirComprobanteInterno(empresaId, comprobante, depositoId, enCuentaCorriente);
+        }
+    }
+
+    private ComprobanteVenta emitirComprobanteInterno(Long empresaId, ComprobanteVenta comprobante, Long depositoId, boolean enCuentaCorriente) {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
+
+        comprobante.setId(null); // Prevenir Mass Assignment / sobrescritura de facturas existentes
         comprobante.setEmpresa(empresa);
 
-        // Resolver sucursal perteneciente al tenant (o tomar Casa Central por defecto)
         Sucursal sucursal = resolverSucursal(empresa, comprobante.getSucursal());
         comprobante.setSucursal(sucursal);
 
-        // Resolver cliente perteneciente al tenant (por ID, por nombre/creación rápida, o cliente default)
         Cliente cliente = resolverCliente(empresa, comprobante.getCliente());
         comprobante.setCliente(cliente);
+
+        Long depositoEfectivoId = resolverDepositoId(empresaId, depositoId);
 
         if (comprobante.getTipo() == null) {
             comprobante.setTipo(ComprobanteVenta.TipoComprobante.FACTURA_A);
@@ -69,12 +91,8 @@ public class FacturacionService {
             comprobante.setPuntoVenta(sucursal.getPuntoVentaArca() != null ? sucursal.getPuntoVentaArca() : 1);
         }
         if (comprobante.getNumeroComprobante() == null) {
-            long siguiente = comprobanteRepository.findByEmpresaIdOrderByFechaEmisionDesc(empresaId).stream()
-                    .map(ComprobanteVenta::getNumeroComprobante)
-                    .filter(n -> n != null)
-                    .max(Long::compareTo)
-                    .orElse(140L) + 1;
-            comprobante.setNumeroComprobante(siguiente);
+            Long maxNum = comprobanteRepository.findMaxNumeroComprobante(empresaId);
+            comprobante.setNumeroComprobante((maxNum != null ? maxNum : 140L) + 1L);
         }
         if (comprobante.getFechaEmision() == null) {
             comprobante.setFechaEmision(LocalDateTime.now());
@@ -88,21 +106,30 @@ public class FacturacionService {
                 : new ArrayList<>();
         comprobante.setItems(items);
 
-        // 1. Calcular importes renglón por renglón si trae detalle, o desde subtotalNeto directo
         if (!items.isEmpty()) {
             for (DetalleComprobanteVenta item : items) {
+                item.setId(null);
                 item.setComprobante(comprobante);
 
                 Producto producto = resolverProducto(empresaId, item.getProducto());
                 item.setProducto(producto);
 
                 BigDecimal cantidad = item.getCantidad() != null ? item.getCantidad() : BigDecimal.ONE;
+                if (cantidad.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new IllegalArgumentException("La cantidad del ítem '" + producto.getNombre() + "' debe ser mayor a cero.");
+                }
                 BigDecimal precioUnitario = item.getPrecioUnitario() != null
                         ? item.getPrecioUnitario()
                         : producto.getPrecioVentaBase();
+                if (precioUnitario == null || precioUnitario.compareTo(BigDecimal.ZERO) < 0) {
+                    throw new IllegalArgumentException("El precio unitario no puede ser negativo.");
+                }
                 BigDecimal descuento = item.getPorcentajeDescuento() != null
                         ? item.getPorcentajeDescuento()
                         : BigDecimal.ZERO;
+                if (descuento.compareTo(BigDecimal.ZERO) < 0 || descuento.compareTo(CIEN) > 0) {
+                    throw new IllegalArgumentException("El porcentaje de descuento debe estar entre 0% y 100%.");
+                }
 
                 item.setCantidad(cantidad);
                 item.setPrecioUnitario(precioUnitario);
@@ -110,7 +137,7 @@ public class FacturacionService {
 
                 BigDecimal bruto = precioUnitario.multiply(cantidad);
                 BigDecimal factorDescuento = BigDecimal.ONE.subtract(
-                        descuento.divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP)
+                        descuento.divide(CIEN, 4, RoundingMode.HALF_UP)
                 );
                 BigDecimal netoLinea = bruto.multiply(factorDescuento).setScale(2, RoundingMode.HALF_UP);
                 item.setSubtotalLinea(netoLinea);
@@ -119,7 +146,7 @@ public class FacturacionService {
                         ? BigDecimal.ZERO
                         : (producto.getAlicuotaIva() != null ? producto.getAlicuotaIva() : new BigDecimal("21.00"));
                 BigDecimal ivaLinea = netoLinea.multiply(alicuotaIva)
-                        .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+                        .divide(CIEN, 2, RoundingMode.HALF_UP);
 
                 netoAcumulado = netoAcumulado.add(netoLinea);
                 ivaAcumulado = ivaAcumulado.add(ivaLinea);
@@ -135,23 +162,22 @@ public class FacturacionService {
                     ? BigDecimal.ZERO
                     : new BigDecimal("21.00");
             ivaAcumulado = netoAcumulado.multiply(alicuota)
-                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+                    .divide(CIEN, 2, RoundingMode.HALF_UP);
         }
 
         comprobante.setSubtotalNeto(netoAcumulado);
         comprobante.setTotalIva(ivaAcumulado);
         comprobante.setTotalFinal(netoAcumulado.add(ivaAcumulado));
 
-        // 1.5 Escudo Anti-Fraude: validar monto razonable y evitar doble facturación por replay en 20s
         antiFraudeService.validarMontoOperacion(empresaId, "COMPROBANTE_" + comprobante.getTipo(), comprobante.getTotalFinal());
         antiFraudeService.verificarNoDuplicadoReciente(empresaId,
                 "VENTA|" + comprobante.getTipo() + "|" + cliente.getId() + "|" + comprobante.getTotalFinal());
 
-        // 2. Módulo 8: Actualizar Cuenta Corriente y verificar límite de crédito si está activo
         if (enCuentaCorriente && empresa.getModulosActivos().contains(CodigoModulo.M08_CLIENTES_CTA_CTE)) {
             BigDecimal saldoActual = cliente.getSaldoCuentaCorriente() != null ? cliente.getSaldoCuentaCorriente() : BigDecimal.ZERO;
             if (comprobante.getTipo() == ComprobanteVenta.TipoComprobante.NOTA_CREDITO) {
-                cliente.setSaldoCuentaCorriente(saldoActual.subtract(comprobante.getTotalFinal()));
+                BigDecimal nuevoSaldo = saldoActual.subtract(comprobante.getTotalFinal());
+                cliente.setSaldoCuentaCorriente(nuevoSaldo.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : nuevoSaldo);
             } else {
                 BigDecimal limite = cliente.getLimiteCredito() != null ? cliente.getLimiteCredito() : BigDecimal.ZERO;
                 BigDecimal nuevoSaldo = saldoActual.add(comprobante.getTotalFinal());
@@ -163,7 +189,6 @@ public class FacturacionService {
             clienteRepository.save(cliente);
         }
 
-        // 3. Módulo 9: Autorización Electrónica ARCA (Generación de CAE de 14 dígitos para Facturas)
         if (esComprobanteFiscal(comprobante.getTipo()) &&
                 empresa.getModulosActivos().contains(CodigoModulo.M09_FACTURACION_ARCA)) {
             String caeGenerado = String.valueOf(ThreadLocalRandom.current().nextLong(70000000000000L, 79999999999999L));
@@ -172,11 +197,25 @@ public class FacturacionService {
         }
 
         ComprobanteVenta guardado = comprobanteRepository.save(comprobante);
-
-        // 4. Emitir evento para que Inventario (y Contabilidad) actúen si la empresa los tiene activos
-        eventPublisher.publishEvent(new VentaConfirmadaEvent(guardado, depositoId));
+        bovedaService.sellarComprobanteVenta(guardado);
+        eventPublisher.publishEvent(new VentaConfirmadaEvent(guardado, depositoEfectivoId));
 
         return guardado;
+    }
+
+    private Long resolverDepositoId(Long empresaId, Long depositoId) {
+        if (depositoId != null) {
+            Deposito dep = depositoRepository.findById(depositoId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Depósito no encontrado: " + depositoId));
+            if (!dep.getEmpresa().getId().equals(empresaId)) {
+                throw new IllegalArgumentException("El depósito indicado no pertenece a la empresa activa.");
+            }
+            return dep.getId();
+        }
+        return depositoRepository.findByEmpresaIdAndActivoTrue(empresaId).stream()
+                .map(Deposito::getId)
+                .findFirst()
+                .orElse(null);
     }
 
     private Sucursal resolverSucursal(Empresa empresa, Sucursal sucursalReq) {

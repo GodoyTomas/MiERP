@@ -1,5 +1,6 @@
 package com.godoytomas.mierp.modules.bi;
 
+import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.CodigoModulo;
 import com.godoytomas.mierp.core.tenant.RequiereModulo;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +18,7 @@ public class DashboardBiController {
     }
 
     @GetMapping("/resumen")
-    public ResponseEntity<ResumenDashboardDTO> obtenerPanelCentral(@RequestHeader("X-Empresa-Id") Long empresaId) {
-        return ResponseEntity.ok(biService.construirDashboard(empresaId));
+    public ResponseEntity<ResumenDashboardDTO> obtenerPanelCentral() {
+        return ResponseEntity.ok(biService.construirDashboard(TenantContext.getEmpresaId()));
     }
 }

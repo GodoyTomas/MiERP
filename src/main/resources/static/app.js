@@ -81,7 +81,9 @@ const COMMAND_ACTIONS = [
     { titulo: "🏭 Producción MRP & Fórmulas BOM", tag: "M40", fn: () => mostrarVista("produccion") },
     { titulo: "⚡ Workflows No-Code, Webhooks & Portales", tag: "M53", fn: () => mostrarVista("automatizacion") },
     { titulo: "🛡️ Seguridad JWT, 2FA TOTP & Ledger SHA-256", tag: "M58", fn: () => mostrarVista("seguridad") },
-    { titulo: "🧩 Ver Matriz de los 66 Módulos", tag: "CORE", fn: () => mostrarVista("catalogo") },
+    { titulo: "🚀 Hub Verticales 2027 (Proyectos, Caja POS 3.0 & Logística PoD)", tag: "2027", fn: () => mostrarVista("verticales") },
+    { titulo: "⚡ Dynamic Pricing IA Anti-Inflación", tag: "M49", fn: () => { mostrarVista("analitica"); cambiarPaginaPowerBi("salud360"); } },
+    { titulo: "🧩 Ver Matriz de Módulos", tag: "CORE", fn: () => mostrarVista("catalogo") },
     { titulo: "🚀 Alta de Nueva Empresa (Onboarding)", tag: "M02", fn: () => mostrarVista("onboarding") },
     { titulo: "📥 Descargar Libro IVA Ventas Digital (CSV)", tag: "M31", fn: () => descargarCsvEndpoint("/api/ventas/libro-iva-digital", "libro-iva-ventas-arca.csv") },
     { titulo: "📥 Descargar Libro de Sueldos F.931 (CSV)", tag: "M35", fn: () => descargarCsvEndpoint("/api/rrhh/libro-sueldos-f931", "libro-sueldos-f931.csv") },
@@ -98,8 +100,9 @@ let cotizacionUsdVenta = 1160;
 
 const TITULOS_VISTAS = {
     dashboard: ["Panel Central & Business Intelligence", "Indicadores ejecutivos en tiempo real, radar IA y proyecciones"],
-    analitica: ["Inteligencia Ejecutiva & Evolución 360°", "Health Score, predicción por regresión lineal, Pareto ABC, OKRs y Gemelo Digital"],
-    onboarding: ["Onboarding Inteligente de Empresa", "Autoconfiguración dinámica de los 66 módulos según perfil fiscal y operativo"],
+    analitica: ["Inteligencia Ejecutiva, Power BI Studio & Dynamic Pricing IA", "Análisis multidimensional, predicción OLS, Pareto ABC, Dynamic Pricing y Gemelo Digital"],
+    verticales: ["Hub Multi-Vertical Futurista 2027", "Proyectos & Abonos (Servicios), Caja POS 3.0 (Retail) y Hojas de Ruta PoD Ed25519 (Logística)"],
+    onboarding: ["Onboarding Inteligente Multi-Vertical", "Autoconfiguración dinámica según vertical de negocio, plan comercial y perfil fiscal"],
     catalogo: ["Matriz de los 66 Submódulos", "Control de acceso en tiempo real mediante @RequiereModulo (Spring AOP)"],
     ia: ["IA Agéntica, OCR Fiscal & Cash-Flow", "Copiloto conectado a herramientas del ERP, escáner de facturas y simulador cambiario"],
     pos: ["Punto de Venta Táctil Offline-First", "Caja rápida bimoneda ARS/USD con sincronización automática de cola local"],
@@ -124,8 +127,12 @@ let workflowsLista = [];
 let auditoriaLista = [];
 let cotizacionesLista = [];
 let tesoreriaLista = [];
+let proveedoresLista = [];
+let empleadosLista = [];
+let formulasBomLista = [];
 let analiticaPanel360 = null;
 let cuboPowerBi = null;
+let modoBunkerActual = false;
 let posCarrito = [];
 let vistasCargadas = new Set();
 
@@ -183,11 +190,27 @@ function headersTenant(conJson = false) {
     return h;
 }
 
+async function headersSeguroConIntegridad(bodyString = "") {
+    const h = headersTenant(true);
+    h["X-MiERP-Timestamp"] = String(Date.now());
+    h["X-MiERP-Nonce"] = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : ("n-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    if (window.crypto && crypto.subtle && typeof bodyString === "string") {
+        try {
+            const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bodyString));
+            h["X-MiERP-Body-Hash"] = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+        } catch (_) {}
+    }
+    return h;
+}
+
 function tieneModulo(codigo) {
     return Boolean(empresaActual && Array.isArray(empresaActual.modulosActivos) && empresaActual.modulosActivos.includes(codigo));
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+    registrarDelegacionEventosSeguros();
     inicializarAplicacion();
     document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -199,25 +222,148 @@ window.addEventListener("DOMContentLoaded", () => {
     });
 });
 
+// Eliminación de Stored XSS: todos los clicks y tooltips dinámicos pasan por delegación DOM segura (sin onclick/onmousemove inline con strings)
+function registrarDelegacionEventosSeguros() {
+    document.addEventListener("click", (ev) => {
+        const posTile = ev.target.closest("[data-pos-sku]");
+        if (posTile) {
+            agregarAlCarritoPos(posTile.getAttribute("data-pos-sku"));
+            return;
+        }
+        const procBtn = ev.target.closest("[data-proc-action]");
+        if (procBtn) {
+            const id = Number(procBtn.getAttribute("data-proc-id"));
+            const accion = procBtn.getAttribute("data-proc-action");
+            const sol = procBtn.getAttribute("data-proc-sol") || "";
+            if (accion === "self") {
+                decidirProcesoCuatroOjos(id, sol, "", true);
+            } else if (accion === "second") {
+                const emailDefault = (empresaActual && empresaActual.cuit === "30-71548921-4")
+                    ? "cfo@posadastech.com.ar" : "cfo@metalnea.com.ar";
+                const aprob = prompt("Email del 2do Oficial autorizado (distinto al solicitante):", emailDefault);
+                if (!aprob) return;
+                const pass = prompt(`Contraseña de ${aprob} para validar 2da firma Ed25519:`, "MiERP2026!");
+                if (pass === null) return;
+                decidirProcesoCuatroOjos(id, aprob.trim(), pass, true);
+            }
+            return;
+        }
+        const qrBtn = ev.target.closest("[data-verify-public-url]");
+        if (qrBtn) {
+            verificarQrPublicoSello(qrBtn.getAttribute("data-verify-public-url"));
+            return;
+        }
+        const dpBtn = ev.target.closest("[data-dp-prod-id]");
+        if (dpBtn) {
+            aplicarPrecioIa(Number(dpBtn.getAttribute("data-dp-prod-id")), Number(dpBtn.getAttribute("data-dp-precio")));
+        }
+    });
+
+    document.addEventListener("mousemove", (ev) => {
+        const hoverEl = ev.target.closest("[data-pbi-tip]");
+        if (hoverEl) {
+            mostrarTooltipPbiSeguro(ev, hoverEl.getAttribute("data-pbi-tip"));
+        } else {
+            ocultarTooltipPbi();
+        }
+    });
+}
+
+function abrirModalLoginZeroTrust() {
+    const el = document.getElementById("loginZeroTrustBackdrop");
+    if (el) el.classList.add("open");
+}
+
+function cerrarModalLoginZeroTrust() {
+    const el = document.getElementById("loginZeroTrustBackdrop");
+    if (el) el.classList.remove("open");
+}
+
+async function loginDemoRapido(email, password) {
+    document.getElementById("modalLoginEmail").value = email;
+    document.getElementById("modalLoginPassword").value = password;
+    document.getElementById("modalLoginTotp").value = "";
+    await ejecutarLoginJwtCore(email, password, "");
+}
+
+async function iniciarSesionDesdeModal(event) {
+    event.preventDefault();
+    const email = document.getElementById("modalLoginEmail").value.trim();
+    const password = document.getElementById("modalLoginPassword").value;
+    const totp = document.getElementById("modalLoginTotp").value.trim();
+    await ejecutarLoginJwtCore(email, password, totp);
+}
+
+async function ejecutarLoginJwtCore(email, password, codigoTotp) {
+    const errBox = document.getElementById("modalLoginError");
+    if (errBox) errBox.innerHTML = "";
+    try {
+        const bodyStr = JSON.stringify({ email, password, codigoTotp: codigoTotp || null });
+        const resp = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: await headersSeguroConIntegridad(bodyStr),
+            body: bodyStr
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            if (errBox) errBox.innerHTML = `<span class="pill-danger">${escapeHtml(data.message || "Credenciales inválidas")}</span>`;
+            return false;
+        }
+        jwtToken = data.token;
+        jwtEmail = data.email;
+        jwtEmpresaId = Number(data.empresaId || 0);
+        localStorage.setItem("mierp_jwt", jwtToken);
+        localStorage.setItem("mierp_email", jwtEmail);
+        localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
+        cerrarModalLoginZeroTrust();
+        actualizarBadgeJwt();
+        await cargarEmpresaAutenticadaYArrancar();
+        return true;
+    } catch (ex) {
+        if (errBox) errBox.innerHTML = `<span class="pill-danger">No se pudo conectar al servidor de autenticación.</span>`;
+        return false;
+    }
+}
+
 function actualizarBadgeJwt() {
     const el = document.getElementById("jwtUserBadge");
     if (el) {
-        el.textContent = jwtToken ? `JWT Activo: ${jwtEmail}` : "Sesión: Header X-Empresa-Id";
+        el.textContent = jwtToken ? `🔐 JWT: ${jwtEmail}` : "🔒 Sin sesión JWT";
     }
 }
 
 async function inicializarAplicacion() {
     actualizarBadgeJwt();
+    if (!jwtToken) {
+        // Exigir autenticación JWT real (Zero-Trust)
+        abrirModalLoginZeroTrust();
+        return;
+    }
+    await cargarEmpresaAutenticadaYArrancar();
+}
+
+async function cargarEmpresaAutenticadaYArrancar() {
+    const statusEl = document.getElementById("apiStatusIndicator");
     try {
-        const resp = await fetch("/api/empresas");
+        const resp = await fetch("/api/empresas", { headers: headersTenant() });
+        if (resp.status === 401) {
+            cerrarSesionJwt(true);
+            abrirModalLoginZeroTrust();
+            return;
+        }
         if (!resp.ok) throw new Error("API sin conexión a BD");
         empresasDisponibles = await resp.json();
         modoBackendConectado = true;
+        if (statusEl) {
+            statusEl.textContent = "● Backend Java Zero-Trust Conectado";
+            statusEl.className = "status-pill online";
+        }
     } catch (e) {
         modoBackendConectado = false;
-        const statusEl = document.getElementById("apiStatusIndicator");
-        statusEl.textContent = "● Modo Demo Interactivo (Sin BD Remota)";
-        statusEl.className = "status-pill demo";
+        if (statusEl) {
+            statusEl.textContent = "● Modo Demo Interactivo (Sin BD Remota)";
+            statusEl.className = "status-pill demo";
+        }
     }
 
     if (empresasDisponibles.length === 0) {
@@ -327,16 +473,20 @@ async function actualizarInterfazSegunTenant() {
     }
 
     const modulosSet = new Set(empresaActual.modulosActivos || []);
-    document.getElementById("badgeModulosCount").textContent = `${modulosSet.size}/66`;
+    document.getElementById("badgeModulosCount").textContent = `${modulosSet.size}/65`;
 
-    document.querySelectorAll(".nav-item[data-mod]").forEach(link => {
+    document.querySelectorAll(".nav-item[data-mod], .nav-item[data-mod-any]").forEach(link => {
         const modReq = link.getAttribute("data-mod");
-        if (modulosSet.has(modReq)) {
+        const modAny = link.getAttribute("data-mod-any");
+        const permitido = modAny
+            ? modAny.split(",").some(m => modulosSet.has(m.trim()))
+            : modulosSet.has(modReq);
+        if (permitido) {
             link.classList.remove("locked");
             link.title = "Módulo Habilitado";
         } else {
             link.classList.add("locked");
-            link.title = `Bloqueado por @RequiereModulo(${modReq}) para esta empresa`;
+            link.title = `Bloqueado por @RequiereModulo(${modReq || modAny}) para esta empresa`;
         }
     });
 
@@ -417,6 +567,15 @@ async function cargarDatosParaVista(vista, forzar = false) {
                 }));
             } catch (_) {}
         }
+        if (tieneModulo("M14_PROVEEDORES")) {
+            try {
+                const rp = await fetch("/api/compras/proveedores", { headers });
+                if (rp.ok) {
+                    proveedoresLista = await rp.json();
+                    renderizarTablaProveedores();
+                }
+            } catch (_) {}
+        }
     } else if (vista === "finanzas") {
         if (tieneModulo("M26_CONTABILIDAD_GENERAL")) {
             try {
@@ -442,21 +601,39 @@ async function cargarDatosParaVista(vista, forzar = false) {
             } catch (_) {}
         }
     } else if (vista === "rrhh") {
+        if (tieneModulo("M34_GESTION_EMPLEADOS")) {
+            try {
+                const re = await fetch("/api/rrhh/empleados", { headers });
+                if (re.ok) {
+                    empleadosLista = await re.json();
+                    poblarSelectEmpleadosRrhh();
+                }
+            } catch (_) {}
+        }
         if (tieneModulo("M35_LIQUIDACION_SUELDOS")) {
             try { const r = await fetch("/api/rrhh/liquidaciones", { headers }); if (r.ok) recibosLista = (await r.json()).map(mapearLiquidacionBackend); } catch (_) {}
         }
     } else if (vista === "produccion") {
         if (tieneModulo("M40_GESTION_PRODUCCION")) {
             try {
-                const r = await fetch("/api/produccion/ordenes", { headers });
-                if (r.ok) produccionLista = (await r.json()).map(op => ({
+                const [rOrd, rForm] = await Promise.all([
+                    fetch("/api/produccion/ordenes", { headers }),
+                    fetch("/api/produccion/formulas", { headers })
+                ]);
+                if (rOrd.ok) produccionLista = (await rOrd.json()).map(op => ({
                     id: op.id,
                     numeroOrden: op.numeroOrden || `OP-${op.id}`, formula: op.formula ? op.formula.nombreFormula : "Fórmula BOM",
                     planificado: Number(op.cantidadPlanificada || 0), aprobado: Number(op.cantidadAprobadaCalidad || 0),
                     rechazado: Number(op.cantidadRechazadaCalidad || 0), costo: Number(op.costoTotalFabricacion || 0), estado: op.estado || "EN_PROCESO"
                 }));
+                if (rForm.ok) {
+                    formulasBomLista = await rForm.json();
+                    poblarSelectFormulasBom();
+                }
             } catch (_) {}
         }
+    } else if (vista === "verticales") {
+        await cargarVistaVerticales();
     } else if (vista === "automatizacion") {
         if (tieneModulo("M53_AUTOMATIZACION_PROCESOS")) {
             try { const r = await fetch("/api/automatizacion/workflows", { headers }); if (r.ok) workflowsLista = await r.json(); } catch (_) {}
@@ -468,7 +645,10 @@ async function cargarDatosParaVista(vista, forzar = false) {
     } else if (vista === "seguridad") {
         if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
             try { const r = await fetch("/api/auditoria/registros", { headers }); if (r.ok) auditoriaLista = await r.json(); } catch (_) {}
-            await cargarEstadoEscudoSeguridad();
+            await Promise.all([
+                cargarEstadoEscudoSeguridad(),
+                cargarBovedaYProcesos()
+            ]);
         }
     }
 
@@ -682,8 +862,8 @@ function renderizarCatalogoPos() {
     );
 
     grid.innerHTML = visibles.length
-        ? visibles.map((p, idx) => `
-            <div class="pos-product-tile" onclick="agregarAlCarritoPos('${escapeHtml(p.sku)}')">
+        ? visibles.map(p => `
+            <div class="pos-product-tile" data-pos-sku="${escapeHtml(p.sku)}">
                 <small class="text-muted"><code>${escapeHtml(p.sku)}</code></small>
                 <strong style="display:block; margin:4px 0; font-size:0.86rem;">${escapeHtml(p.nombre)}</strong>
                 <span class="text-accent"><strong>${fmt(Number(p.precioVentaBase || 0) * (1 + Number(p.alicuotaIva || 0) / 100))}</strong></span>
@@ -699,7 +879,7 @@ function agregarAlCarritoPos(sku) {
     if (existente) {
         existente.cantidad += 1;
     } else {
-        posCarrito.push({ sku: prod.sku, nombre: prod.nombre, precioNeto: Number(prod.precioVentaBase || 0), iva: Number(prod.alicuotaIva || 21), cantidad: 1 });
+        posCarrito.push({ id: prod.id, sku: prod.sku, nombre: prod.nombre, precioNeto: Number(prod.precioVentaBase || 0), iva: Number(prod.alicuotaIva || 21), cantidad: 1 });
     }
     renderizarCarritoPos();
 }
@@ -740,14 +920,19 @@ async function finalizarVentaPos() {
     const neto = posCarrito.reduce((acc, i) => acc + i.precioNeto * i.cantidad, 0);
     const concepto = posCarrito.map(i => `${i.cantidad}x ${i.nombre}`).join(", ");
 
-    const payload = { tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente }, concepto };
+    const itemsApi = posCarrito
+        .filter(i => i.id != null)
+        .map(i => ({ producto: { id: i.id }, cantidad: i.cantidad, precioUnitario: i.precioNeto }));
+    const bodyObj = { tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente }, items: itemsApi };
+    const payload = { ...bodyObj, concepto };
 
     if (modoBackendConectado && navigator.onLine) {
         try {
+            const bodyStr = JSON.stringify(bodyObj);
             const resp = await fetch("/api/ventas/facturar", {
                 method: "POST",
-                headers: headersTenant(true),
-                body: JSON.stringify({ tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente } })
+                headers: await headersSeguroConIntegridad(bodyStr),
+                body: bodyStr
             });
             if (resp.ok) {
                 const guardado = mapearComprobanteBackend(await resp.json());
@@ -755,12 +940,20 @@ async function finalizarVentaPos() {
                 ventasLista.unshift(guardado);
                 posCarrito = [];
                 renderizarCarritoPos();
+                vistasCargadas.delete("inventario");
+                vistasCargadas.delete("finanzas");
                 await Promise.all([cargarDatosDashboard(), cargarDatosOperativosDesdeBackend()]);
                 renderizarTablasOperativas();
-                alert(`✅ Comprobante ${guardado.tipo} ${guardado.numero} autorizado (CAE: ${guardado.cae})`);
+                alert(`✅ Comprobante ${guardado.tipo} ${guardado.numero} autorizado (CAE: ${guardado.cae}) y stock descontado.`);
                 return;
             }
-        } catch (_) {}
+            // NO enmascarar errores de seguridad o negocio (401, 403, 409, 423) como "Modo Offline"!
+            const err = await resp.json().catch(() => ({}));
+            alert(`⛔ Operación rechazada por el servidor (HTTP ${resp.status}):\n${err.message || resp.statusText}`);
+            return;
+        } catch (_) {
+            // Solo cae a cola offline si hubo falla real de conectividad de red
+        }
     }
 
     // Cola Offline-First en localStorage
@@ -827,6 +1020,10 @@ async function registrarNuevaEmpresa(event) {
         cuit: document.getElementById("empCuit").value.trim(),
         condicionIva: document.getElementById("empIva").value,
         tamano: document.getElementById("empTamano").value,
+        vertical: document.getElementById("empVertical")?.value || "COMERCIO_RETAIL",
+        planComercial: document.getElementById("empPlan")?.value || "PRO",
+        adminEmail: document.getElementById("empAdminEmail")?.value.trim() || "",
+        adminPassword: document.getElementById("empAdminPass")?.value || "MiERP2026!",
         tienePuntoDeVenta: document.getElementById("chkPos").checked,
         manejaStock: document.getElementById("chkStock").checked,
         realizaManufactura: document.getElementById("chkManufactura").checked,
@@ -835,38 +1032,37 @@ async function registrarNuevaEmpresa(event) {
         requiereContabilidadFormal: document.getElementById("chkContabilidad").checked
     };
 
-    if (modoBackendConectado) {
-        try {
-            const resp = await fetch("/api/empresas/onboarding", {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
-            });
-            if (resp.ok) {
-                const creada = await resp.json();
-                empresasDisponibles.push(creada);
-                empresaActual = creada;
-                event.target.reset();
-                renderizarSelectorEmpresas();
-                await actualizarInterfazSegunTenant();
-                mostrarVista("catalogo");
-                return;
+    try {
+        const bodyStr = JSON.stringify(payload);
+        const resp = await fetch("/api/empresas/onboarding", {
+            method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok) {
+            const creada = data.empresa || data;
+            if (data.token) {
+                jwtToken = data.token;
+                jwtEmail = data.adminEmail || payload.adminEmail;
+                jwtEmpresaId = Number(creada.id || 0);
+                localStorage.setItem("mierp_jwt", jwtToken);
+                localStorage.setItem("mierp_email", jwtEmail);
+                localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
+                actualizarBadgeJwt();
             }
-            const err = await resp.json().catch(() => ({}));
-            alert(`No se pudo registrar la empresa: ${err.message || resp.statusText}`);
+            empresasDisponibles = [creada];
+            empresaActual = creada;
+            modoBackendConectado = true;
+            event.target.reset();
+            renderizarSelectorEmpresas();
+            await actualizarInterfazSegunTenant();
+            mostrarVista("catalogo");
+            alert(`✅ Empresa "${creada.razonSocial}" creada (${creada.vertical || "PRO"}). Sesión JWT iniciada como ${jwtEmail}.`);
             return;
-        } catch (e) {}
+        }
+        alert(`No se pudo registrar la empresa: ${data.message || resp.statusText}`);
+    } catch (e) {
+        alert("Error de conexión al registrar la empresa.");
     }
-
-    const simulada = crearEmpresaSimulada(
-        empresasDisponibles.length + 1, payload.razonSocial, payload.cuit, payload.condicionIva, payload.tamano,
-        payload.tienePuntoDeVenta, payload.manejaStock, payload.realizaManufactura, payload.tieneEmpleados,
-        payload.tieneFlotaPropia, payload.requiereContabilidadFormal
-    );
-    empresasDisponibles.push(simulada);
-    empresaActual = simulada;
-    event.target.reset();
-    renderizarSelectorEmpresas();
-    await actualizarInterfazSegunTenant();
-    mostrarVista("catalogo");
 }
 
 async function crearProducto(event) {
@@ -914,9 +1110,10 @@ async function emitirFacturaVenta(event) {
 
     if (modoBackendConectado) {
         try {
+            const bodyStr = JSON.stringify({ tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente } });
             const resp = await fetch("/api/ventas/facturar", {
-                method: "POST", headers: headersTenant(true),
-                body: JSON.stringify({ tipo, subtotalNeto: neto, cliente: { razonSocialNombre: cliente } })
+                method: "POST", headers: await headersSeguroConIntegridad(bodyStr),
+                body: bodyStr
             });
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
@@ -945,6 +1142,7 @@ async function emitirFacturaVenta(event) {
 }
 
 async function simularLiquidacionSueldo() {
+    const empSelId = document.getElementById("rrhhEmpleadoSelect")?.value;
     const nombreCompleto = document.getElementById("rrhhNombre").value.trim() || "Gómez Laura";
     const cargo = document.getElementById("rrhhCargo").value.trim() || "Administración General";
     const basico = Number(document.getElementById("rrhhBasico").value) || 950000;
@@ -953,19 +1151,25 @@ async function simularLiquidacionSueldo() {
 
     if (modoBackendConectado) {
         try {
-            const partes = nombreCompleto.split(/\s+/);
-            const respEmp = await fetch("/api/rrhh/empleados", {
-                method: "POST", headers: headersTenant(true),
-                body: JSON.stringify({ apellido: partes[0] || "Empleado", nombre: partes.slice(1).join(" ") || "Nuevo", puestoCargo: cargo, sueldoBasicoBruto: basico })
-            });
-            if (!respEmp.ok) {
-                const err = await respEmp.json().catch(() => ({}));
-                alert(`Error al registrar empleado: ${err.message || respEmp.statusText}`);
-                return;
+            let empleadoId = empSelId ? Number(empSelId) : null;
+            if (!empleadoId) {
+                const partes = nombreCompleto.split(/\s+/);
+                const bodyEmp = JSON.stringify({ apellido: partes[0] || "Empleado", nombre: partes.slice(1).join(" ") || "Nuevo", puestoCargo: cargo, sueldoBasicoBruto: basico });
+                const respEmp = await fetch("/api/rrhh/empleados", {
+                    method: "POST", headers: await headersSeguroConIntegridad(bodyEmp), body: bodyEmp
+                });
+                if (!respEmp.ok) {
+                    const err = await respEmp.json().catch(() => ({}));
+                    alert(`Error al registrar empleado: ${err.message || respEmp.statusText}`);
+                    return;
+                }
+                const empleado = await respEmp.json();
+                empleadoId = empleado.id;
+                empleadosLista.push(empleado);
+                poblarSelectEmpleadosRrhh();
             }
-            const empleado = await respEmp.json();
-            const respLiq = await fetch(`/api/rrhh/liquidar/${empleado.id}?periodo=${encodeURIComponent(periodo)}&incluirSac=${incluirSac}`, {
-                method: "POST", headers: headersTenant()
+            const respLiq = await fetch(`/api/rrhh/liquidar/${empleadoId}?periodo=${encodeURIComponent(periodo)}&incluirSac=${incluirSac}`, {
+                method: "POST", headers: await headersSeguroConIntegridad("")
             });
             if (!respLiq.ok) {
                 const err = await respLiq.json().catch(() => ({}));
@@ -1427,11 +1631,10 @@ function cerrarSesionJwt(silencioso = false) {
 }
 
 async function configurarMfa2FA() {
-    const email = document.getElementById("authEmail").value.trim();
     if (modoBackendConectado) {
         try {
-            const resp = await fetch(`/api/auth/mfa/setup?email=${encodeURIComponent(email)}`, {
-                method: "POST", headers: headersTenant()
+            const resp = await fetch("/api/auth/mfa/setup", {
+                method: "POST", headers: await headersSeguroConIntegridad("")
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
@@ -1440,10 +1643,12 @@ async function configurarMfa2FA() {
             }
             document.getElementById("authMfaBox").innerHTML = `
                 <div class="card" style="background:var(--bg-panel); padding:0.9rem; margin-bottom:0;">
-                    <strong>Secreto TOTP Base32:</strong> <code>${escapeHtml(data.secretBase32)}</code><br>
-                    <strong>Código actual de prueba:</strong> <strong class="text-accent">${escapeHtml(data.codigoPruebaActual)}</strong><br>
-                    <small class="text-muted">URI: ${escapeHtml(data.otpAuthUri)}</small><br>
-                    <button class="btn-primary" style="margin-top:0.6rem;" onclick="activarMfaConfirmado('${escapeHtml(email)}', '${escapeHtml(data.codigoPruebaActual)}')">✅ Confirmar y Activar 2FA</button>
+                    <strong>Secreto TOTP Base32 (${escapeHtml(data.email)}):</strong> <code>${escapeHtml(data.secretBase32)}</code><br>
+                    <small class="text-muted">Escaneá o cargá la URI en Google Authenticator: ${escapeHtml(data.otpAuthUri)}</small>
+                    <div class="ia-input-row" style="margin-top:0.6rem;">
+                        <input type="text" id="mfaConfirmCodeInput" placeholder="Ingresá los 6 dígitos de tu app Authenticator" value="${escapeHtml(data.codigoPruebaActual || "")}">
+                        <button type="button" class="btn-primary" onclick="activarMfaConfirmado()">✅ Activar 2FA</button>
+                    </div>
                 </div>
             `;
             return;
@@ -1452,9 +1657,10 @@ async function configurarMfa2FA() {
     document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">2FA TOTP (RFC 6238) listo para Google Authenticator (Modo Demo).</span>`;
 }
 
-async function activarMfaConfirmado(email, codigo) {
-    const resp = await fetch(`/api/auth/mfa/activar?email=${encodeURIComponent(email)}&codigoTotp=${encodeURIComponent(codigo)}`, {
-        method: "POST", headers: headersTenant()
+async function activarMfaConfirmado() {
+    const codigo = (document.getElementById("mfaConfirmCodeInput")?.value || "").trim();
+    const resp = await fetch(`/api/auth/mfa/activar?codigoTotp=${encodeURIComponent(codigo)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
     });
     const d = await resp.json().catch(() => ({}));
     document.getElementById("authMfaBox").innerHTML = resp.ok
@@ -1490,8 +1696,8 @@ async function cargarEstadoEscudoSeguridad() {
         const d = await resp.json();
         box.innerHTML = `
             <div class="kpi-card"><span class="kpi-label">Estado del Escudo</span><h3 class="text-success">ACTIVO</h3><small class="kpi-sub">${escapeHtml(d.nivelProteccion)}</small></div>
-            <div class="kpi-card"><span class="kpi-label">Ataques WAF Bloqueados</span><h3 class="text-accent">${d.ataquesWafBloqueados}</h3><small class="kpi-sub">SQLi / XSS / Malware / SSRF</small></div>
-            <div class="kpi-card"><span class="kpi-label">Fraudes / Replays Bloqueados</span><h3 class="text-warning">${d.alertasFraudeBloqueadas}</h3><small class="kpi-sub">Doble cobro / Montos anómalos</small></div>
+            <div class="kpi-card"><span class="kpi-label">WAF + MITM / Replay</span><h3 class="text-accent">${(d.ataquesWafBloqueados || 0) + (d.ataquesConexionMitmBloqueados || 0)}</h3><small class="kpi-sub">WAF: ${d.ataquesWafBloqueados || 0} · Conexión: ${d.ataquesConexionMitmBloqueados || 0}</small></div>
+            <div class="kpi-card"><span class="kpi-label">Fraudes / Cuatro Ojos</span><h3 class="text-warning">${d.alertasFraudeBloqueadas}</h3><small class="kpi-sub">Doble cobro / Auto-aprobación / Tampering</small></div>
             <div class="kpi-card"><span class="kpi-label">Fuerza Bruta / Rate Limit</span><h3>${d.bloqueosFuerzaBruta + d.bloqueosRateLimit}</h3><small class="kpi-sub">Bloqueos activos: ${d.cuentasBloqueadasActualmente}</small></div>
         `;
         const evs = d.eventosRecientes || [];
@@ -1499,6 +1705,167 @@ async function cargarEstadoEscudoSeguridad() {
             ? evs.slice(0, 8).map(e => `<tr><td>${escapeHtml(String(e.fechaHora || "").replace("T", " ").slice(0, 19))}</td><td><span class="${e.severidad === "CRITICA" ? "pill-danger" : "pill-warning"}">${escapeHtml(e.severidad)}</span></td><td><code>${escapeHtml(e.tipo)}</code></td><td>${escapeHtml(e.origen)}</td><td>${escapeHtml(e.detalle)}</td></tr>`).join("")
             : `<tr><td colspan="5" class="text-success">Sin ataques ni intentos de fraude detectados. Todos los escudos operativos.</td></tr>`;
     } catch (_) {}
+}
+
+// =========================================================================
+// BÓVEDA CRIPTOGRÁFICA ZERO-TRUST (Ed25519, MERKLE, MITM, REPLAY, BÚNKER, CUATRO OJOS)
+// =========================================================================
+async function cargarBovedaYProcesos() {
+    if (!modoBackendConectado) return;
+    const headers = headersTenant();
+    try {
+        const [rCert, rProc] = await Promise.all([
+            fetch("/api/boveda/certificado-publico", { headers }),
+            fetch("/api/boveda/procesos-criticos", { headers })
+        ]);
+        if (rCert.ok) {
+            const c = await rCert.json();
+            modoBunkerActual = Boolean(c.modoBunkerActivo);
+            const btnBunker = document.getElementById("btnModoBunker");
+            if (btnBunker) {
+                btnBunker.textContent = modoBunkerActual ? "✅ Desactivar Modo Búnker" : "🚨 Activar Modo Búnker";
+            }
+            document.getElementById("bovedaCertificadoBox").innerHTML = `
+                <div class="kpi-card"><span class="kpi-label">Firma Digital Asimétrica</span><h3 class="text-accent" style="font-size:1.15rem;">Ed25519</h3><small class="kpi-sub">Key ID: <code>${escapeHtml(c.clavePublicaFingerprint)}</code></small></div>
+                <div class="kpi-card"><span class="kpi-label">Documentos Sellados</span><h3 class="text-success">${c.documentosSellados}</h3><small class="kpi-sub">Facturas, Asientos, Recibos, OCs, OPs</small></div>
+                <div class="kpi-card"><span class="kpi-label">Merkle Root Vigente</span><h3 style="font-size:0.95rem;"><code>${escapeHtml(String(c.merkleRootActual || "").slice(0, 16))}…</code></h3><small class="kpi-sub">Cadena criptográfica anti-tampering</small></div>
+                <div class="kpi-card"><span class="kpi-label">Modo Búnker (Lockdown)</span><h3 class="${modoBunkerActual ? "text-warning" : "text-success"}">${modoBunkerActual ? "CONGELADO" : "OPERATIVO"}</h3><small class="kpi-sub">Web Crypto SHA-256 + Nonce activo</small></div>
+            `;
+        }
+        if (rProc.ok) {
+            renderizarTablaProcesosCriticos(await rProc.json());
+        }
+    } catch (_) {}
+}
+
+function renderizarTablaProcesosCriticos(lista) {
+    const body = document.getElementById("tablaProcesosCriticos");
+    if (!body) return;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    body.innerHTML = lista.length
+        ? lista.map(p => {
+            const pendiente = p.estado === "PENDIENTE_SEGUNDA_FIRMA";
+            const cls = p.estado === "APROBADO_DOBLE_CONTROL" ? "pill-success" : (pendiente ? "pill-warning" : "pill-danger");
+            return `<tr>
+                <td><code>${escapeHtml(p.tipoProceso)}</code></td>
+                <td>${escapeHtml(p.descripcion)}</td>
+                <td class="text-accent"><strong>${fmt(p.montoInvolucrado)}</strong></td>
+                <td><small>Inició: <strong>${escapeHtml(p.usuarioSolicitante)}</strong><br>Firmó 2do: ${escapeHtml(p.usuarioAprobador || "Pendiente")}</small></td>
+                <td><span class="${cls}">${escapeHtml(p.estado)}</span></td>
+                <td class="btn-row">
+                    ${pendiente ? `
+                        <button class="btn-outline-sm" style="width:auto; padding:0.25rem 0.5rem; border-color:var(--danger); color:var(--danger);" data-proc-action="self" data-proc-id="${p.id}" data-proc-sol="${escapeHtml(p.usuarioSolicitante)}">🚫 Auto-Aprobar</button>
+                        <button class="btn-outline-sm" style="width:auto; padding:0.25rem 0.5rem;" data-proc-action="second" data-proc-id="${p.id}" data-proc-sol="${escapeHtml(p.usuarioSolicitante)}">✅ 2da Firma</button>
+                    ` : `<code class="hash-code">Ed25519 OK</code>`}
+                </td>
+            </tr>`;
+        }).join("")
+        : `<tr><td colspan="6" class="text-muted">Sin procesos críticos pendientes.</td></tr>`;
+}
+
+async function auditarBovedaEd25519() {
+    if (!modoBackendConectado) return;
+    const resp = await fetch("/api/boveda/verificar-todo", { headers: headersTenant() });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error auditando bóveda"); return; }
+
+    document.getElementById("bovedaVeredictoBox").innerHTML = `
+        <span class="${d.sistemaIntegro ? "pill-success" : "pill-danger"}">${escapeHtml(d.veredicto)}</span>
+        <small class="text-muted" style="margin-left:0.5rem;">Íntegros: ${d.documentosIntegros}/${d.totalSellados} | Alterados: ${d.documentosAlterados}</small>
+    `;
+    const body = document.getElementById("tablaSellosBoveda");
+    body.innerHTML = (d.detalleDocumentos || []).slice(0, 12).map(s => `<tr>
+        <td><code>${escapeHtml(s.tipoDocumento)}</code></td>
+        <td><strong>${escapeHtml(s.referencia)}</strong></td>
+        <td class="hash-code">${escapeHtml(s.huellaCorta)}…</td>
+        <td><span class="${s.firmaEd25519Valida ? "pill-success" : "pill-danger"}">${s.firmaEd25519Valida ? "VÁLIDA" : "INVÁLIDA"}</span></td>
+        <td><span class="${s.datosMySqlIntactos ? "pill-success" : "pill-danger"}">${s.datosMySqlIntactos ? "INTACTO" : "ALTERADO"}</span></td>
+        <td>
+            <span class="${s.estado === "INTEGRO_ED25519" ? "pill-success" : "pill-danger"}">${escapeHtml(s.estado)}</span>
+            ${s.urlVerificacionPublica ? `<button class="btn-outline-sm" style="width:auto; padding:0.18rem 0.45rem; margin-left:0.35rem;" data-verify-public-url="${escapeHtml(s.urlVerificacionPublica)}">🌐 QR Público</button>` : ""}
+        </td>
+    </tr>`).join("") || `<tr><td colspan="6" class="text-muted">Sin documentos sellados aún.</td></tr>`;
+    await cargarEstadoEscudoSeguridad();
+}
+
+async function verificarQrPublicoSello(urlPublica) {
+    try {
+        // Endpoint público sin JWT para demostrar verificación externa independiente
+        const resp = await fetch(urlPublica);
+        const d = await resp.json().catch(() => ({}));
+        alert(`🌐 VERIFICADOR PÚBLICO QR Ed25519\n${d.veredicto || "Error"}\n\nEmisor: ${d.emisor || "--"} (CUIT ${d.cuitEmisor || "--"})\nDocumento: ${d.referencia || "--"}\nHuella SHA-256: ${String(d.huellaSha256 || "").slice(0, 24)}…\nFirma Ed25519: ${d.firmaEd25519Valida ? "VÁLIDA ✅" : "INVÁLIDA ❌"}\nRegistro MySQL: ${d.integridadRegistroMySql ? "INTACTO ✅" : "ALTERADO ❌"}`);
+    } catch (_) {
+        alert("No se pudo verificar el certificado público.");
+    }
+}
+
+async function crearProcesoCuatroOjos(event) {
+    event.preventDefault();
+    if (!modoBackendConectado) return;
+    const bodyStr = JSON.stringify({
+        tipoProceso: document.getElementById("procTipo").value,
+        descripcion: document.getElementById("procDesc").value.trim(),
+        montoInvolucrado: Number(document.getElementById("procMonto").value || 0)
+    });
+    const resp = await fetch("/api/boveda/procesos-criticos", {
+        method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error creando solicitud"); return; }
+    event.target.reset();
+    await cargarBovedaYProcesos();
+}
+
+async function decidirProcesoCuatroOjos(id, aprobador, passwordAprobador, aprobar) {
+    const qs = `aprobador=${encodeURIComponent(aprobador || "")}&passwordAprobador=${encodeURIComponent(passwordAprobador || "")}&aprobar=${aprobar}`;
+    const resp = await fetch(`/api/boveda/procesos-criticos/${id}/decidir?${qs}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(`🛡️ BLOQUEADO POR REGLA CUATRO OJOS (HTTP ${resp.status}):\n${d.message}`);
+        await cargarEstadoEscudoSeguridad();
+        return;
+    }
+    alert(`✅ Proceso #${id} sellado con doble control y firma Ed25519 por ${d.usuarioAprobador}.`);
+    await Promise.all([cargarBovedaYProcesos(), cargarEstadoEscudoSeguridad()]);
+}
+
+async function toggleModoBunker() {
+    if (!modoBackendConectado) return;
+    const activar = !modoBunkerActual;
+    const resp = await fetch(`/api/boveda/modo-bunker?activar=${activar}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    alert(d.mensaje || d.message || "Estado actualizado");
+    await Promise.all([cargarBovedaYProcesos(), cargarEstadoEscudoSeguridad()]);
+}
+
+async function probarAtaqueMitmEnVivo() {
+    if (!modoBackendConectado) return;
+    const h = headersTenant(true);
+    h["X-MiERP-Body-Hash"] = "000000000000000000000000000000000000000000000000000000000000dead";
+    const resp = await fetch("/api/ia/consultar", {
+        method: "POST", headers: h, body: JSON.stringify({ pregunta: "Monto alterado en tránsito por MITM" })
+    });
+    const d = await resp.json().catch(() => ({}));
+    alert(`🛡️ SIMULACIÓN MITM EN VIVO\nHTTP ${resp.status} (${d.error}):\n${d.message}`);
+    await cargarEstadoEscudoSeguridad();
+}
+
+async function probarReplayAttackEnVivo() {
+    if (!modoBackendConectado) return;
+    const nonceFijo = "replay-test-" + Date.now();
+    const h = headersTenant(true);
+    h["X-MiERP-Nonce"] = nonceFijo;
+    h["X-MiERP-Timestamp"] = String(Date.now());
+    const body = JSON.stringify({ textoFactura: "TEST\nTOTAL: 100" });
+    await fetch("/api/ia/ocr-factura", { method: "POST", headers: h, body });
+    const resp2 = await fetch("/api/ia/ocr-factura", { method: "POST", headers: h, body });
+    const d2 = await resp2.json().catch(() => ({}));
+    alert(`🛡️ SIMULACIÓN REPLAY ATTACK (2da petición con mismo Nonce)\nHTTP ${resp2.status} (${d2.error}):\n${d2.message}`);
+    await cargarEstadoEscudoSeguridad();
 }
 
 async function validarCuitAntiFraude() {
@@ -1575,10 +1942,12 @@ async function aprobarCalidadProduccion(ordenId, planificado) {
 // =========================================================================
 // POWER BI STUDIO MULTIDIMENSIONAL (Slicers, Ejercicios, Clientes, Productos, Materia Prima)
 // =========================================================================
-function mostrarTooltipPbi(evt, htmlContent) {
+// Tooltips seguros anti-XSS usando textContent (sin innerHTML ni onmousemove inline)
+function mostrarTooltipPbiSeguro(evt, plainText) {
     const tip = document.getElementById("pbiTooltip");
     if (!tip) return;
-    tip.innerHTML = htmlContent;
+    tip.textContent = plainText || "";
+    tip.style.whiteSpace = "pre-line";
     tip.style.display = "block";
     tip.style.left = Math.min(window.innerWidth - 275, evt.clientX + 14) + "px";
     tip.style.top = Math.min(window.innerHeight - 120, evt.clientY + 14) + "px";
@@ -1657,7 +2026,7 @@ function renderizarCuboPowerBi() {
     const cli = cuboPowerBi.porClientes || {};
     renderizarHorizontalBarsSvg("pbiClientesBarSvg", (cli.ranking || []).map(c => ({
         label: c.nombre, val: Number(c.totalFacturado || 0), color: c.tier === "RIESGO_ALTO" ? "#ef4444" : (c.tier === "VIP" ? "#f59e0b" : "#3b82f6"),
-        tip: `<strong>${escapeHtml(c.nombre)}</strong><br>Facturado: ${fmt(c.totalFacturado)} (${c.participacionPct}%)<br>Cta.Cte.: ${fmt(c.saldoCtaCte)} (${c.utilizacionCreditoPct}% uso)`
+        tip: `${c.nombre}\nFacturado: ${fmt(c.totalFacturado)} (${c.participacionPct}%)\nCta.Cte.: ${fmt(c.saldoCtaCte)} (${c.utilizacionCreditoPct}% uso)`
     })), "$");
     renderizarDonutSvg("pbiClientesIvaDonutSvg", cli.distribucionIva || [], ["#3b82f6", "#10b981", "#f59e0b", "#a855f7"]);
 
@@ -1680,7 +2049,7 @@ function renderizarCuboPowerBi() {
     renderizarDonutSvg("pbiInvDonutSvg", pr.composicionInventario || [], ["#38bdf8", "#a855f7", "#10b981", "#f59e0b"]);
     renderizarHorizontalBarsSvg("pbiProductosMargenSvg", (pr.detalle || []).map(p => ({
         label: p.nombre, val: Number(p.margenBrutoPct || 0), color: Number(p.margenBrutoPct) >= 35 ? "#10b981" : (Number(p.margenBrutoPct) >= 20 ? "#38bdf8" : "#f59e0b"),
-        tip: `<strong>${escapeHtml(p.nombre)}</strong><br>Margen Bruto: ${p.margenBrutoPct}%<br>Ganancia Unit.: ${fmt(p.gananciaUnitaria)}<br>Stock: ${p.stockDisponible} ${p.unidadMedida}`
+        tip: `${p.nombre}\nMargen Bruto: ${p.margenBrutoPct}%\nGanancia Unit.: ${fmt(p.gananciaUnitaria)}\nStock: ${p.stockDisponible} ${p.unidadMedida || ""}`
     })), "%");
 
     document.getElementById("tablaPbiProductos").innerHTML = (pr.detalle || []).map(p => `<tr>
@@ -1704,7 +2073,7 @@ function renderizarCuboPowerBi() {
     renderizarHorizontalBarsSvg("pbiMpBarSvg", (mp.detalle || []).map(m => ({
         label: m.nombre, val: Number(m.capitalInmovilizado || 0),
         color: m.estadoAbastecimiento === "CRITICO" ? "#ef4444" : (m.estadoAbastecimiento === "ATENCION" ? "#f59e0b" : "#a855f7"),
-        tip: `<strong>${escapeHtml(m.nombre)}</strong><br>Capital Inmovilizado: ${fmt(m.capitalInmovilizado)}<br>Cobertura: ${m.coberturaDias} días (${m.estadoAbastecimiento})<br>Impacto USD +15%: +${fmt(m.impactoDolarMas15)}`
+        tip: `${m.nombre}\nCapital Inmovilizado: ${fmt(m.capitalInmovilizado)}\nCobertura: ${m.coberturaDias} días (${m.estadoAbastecimiento})\nImpacto USD +15%: +${fmt(m.impactoDolarMas15)}`
     })), "$");
 
     document.getElementById("tablaPbiMateriaPrima").innerHTML = (mp.detalle || []).map(m => {
@@ -1742,13 +2111,10 @@ function renderizarPbiComboMensual(mensual) {
         const yM = padT + (h - padT - padB) * (1 - mPct / 60);
         linePts.push({ x: cx, y: yM, m });
 
-        const tip = `<strong>${escapeHtml(m.periodo)}</strong><br>Ventas: ${fmt(m.ventas)}<br>Costos: ${fmt(m.costos)}<br>Utilidad: ${fmt(m.utilidad)} (${m.margenPct}%)`;
-        const tipAttr = escapeHtml(tip);
+        const tipAttr = escapeHtml(`${m.periodo}\nVentas: ${fmt(m.ventas)}\nCostos: ${fmt(m.costos)}\nUtilidad: ${fmt(m.utilidad)} (${m.margenPct}%)`);
         bars += `
-            <rect class="pbi-hover-el" x="${(cx - barW - 1).toFixed(1)}" y="${yV.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, vH).toFixed(1)}" rx="3" fill="#3b82f6"
-                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
-            <rect class="pbi-hover-el" x="${(cx + 1).toFixed(1)}" y="${yC.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, cH).toFixed(1)}" rx="3" fill="#f59e0b"
-                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
+            <rect class="pbi-hover-el" x="${(cx - barW - 1).toFixed(1)}" y="${yV.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, vH).toFixed(1)}" rx="3" fill="#3b82f6" data-pbi-tip="${tipAttr}"/>
+            <rect class="pbi-hover-el" x="${(cx + 1).toFixed(1)}" y="${yC.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, cH).toFixed(1)}" rx="3" fill="#f59e0b" data-pbi-tip="${tipAttr}"/>
             <text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="8.5">${escapeHtml(m.periodo.slice(2))}</text>
         `;
     });
@@ -1774,10 +2140,10 @@ function renderizarPbiYoY(anual) {
         const cx = 30 + i * slotW + slotW / 2;
         const hV = (Number(a.ventas || 0) / maxV) * (h - padT - padB);
         const hU = (Number(a.utilidad || 0) / maxV) * (h - padT - padB);
-        const tip = escapeHtml(`<strong>Ejercicio ${a.ejercicio}</strong><br>Ventas: ${fmt(a.ventas)}<br>Utilidad: ${fmt(a.utilidad)} (${a.margenPct}%)`);
+        const tip = escapeHtml(`Ejercicio ${a.ejercicio}\nVentas: ${fmt(a.ventas)}\nUtilidad: ${fmt(a.utilidad)} (${a.margenPct}%)`);
         return `
-            <rect class="pbi-hover-el" x="${cx - 32}" y="${h - padB - hV}" width="28" height="${Math.max(4, hV)}" rx="4" fill="#38bdf8" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>
-            <rect class="pbi-hover-el" x="${cx + 4}" y="${h - padB - hU}" width="28" height="${Math.max(4, hU)}" rx="4" fill="#10b981" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>
+            <rect class="pbi-hover-el" x="${cx - 32}" y="${h - padB - hV}" width="28" height="${Math.max(4, hV)}" rx="4" fill="#38bdf8" data-pbi-tip="${tip}"/>
+            <rect class="pbi-hover-el" x="${cx + 4}" y="${h - padB - hU}" width="28" height="${Math.max(4, hU)}" rx="4" fill="#10b981" data-pbi-tip="${tip}"/>
             <text x="${cx}" y="${h - 7}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">${escapeHtml(a.ejercicio)}</text>
         `;
     }).join("");
@@ -1801,8 +2167,7 @@ function renderizarHorizontalBarsSvg(containerId, items, unit) {
         const tipAttr = escapeHtml(it.tip || `${it.label}: ${valText}`);
         return `
             <text x="${labelW - 8}" y="${y + 16}" text-anchor="end" fill="#cbd5e1" font-size="10.5">${escapeHtml(shortLabel)}</text>
-            <rect class="pbi-hover-el" x="${labelW}" y="${y + 4}" width="${bw.toFixed(1)}" height="18" rx="5" fill="${it.color}"
-                  onmousemove="mostrarTooltipPbi(event, '${tipAttr}')" onmouseleave="ocultarTooltipPbi()"/>
+            <rect class="pbi-hover-el" x="${labelW}" y="${y + 4}" width="${bw.toFixed(1)}" height="18" rx="5" fill="${it.color}" data-pbi-tip="${tipAttr}"/>
             <text x="${(labelW + bw + 6).toFixed(1)}" y="${y + 16}" fill="#f8fafc" font-size="10" font-weight="600">${escapeHtml(valText)}</text>
         `;
     }).join("");
@@ -1824,10 +2189,10 @@ function renderizarDonutSvg(containerId, slices, colors) {
         const pct = Number(s.valor) / total;
         const dash = pct * circ;
         const col = colors[i % colors.length];
-        const tip = escapeHtml(`<strong>${s.label}</strong><br>${fmt(s.valor)} (${(pct * 100).toFixed(1)}%)`);
+        const tip = escapeHtml(`${s.label}\n${fmt(s.valor)} (${(pct * 100).toFixed(1)}%)`);
         const seg = `<circle class="pbi-hover-el" cx="105" cy="95" r="${r}" fill="none" stroke="${col}" stroke-width="26"
             stroke-dasharray="${dash.toFixed(1)} ${(circ - dash).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"
-            transform="rotate(-90 105 95)" onmousemove="mostrarTooltipPbi(event, '${tip}')" onmouseleave="ocultarTooltipPbi()"/>`;
+            transform="rotate(-90 105 95)" data-pbi-tip="${tip}"/>`;
         offset += dash;
         return seg;
     }).join("");
@@ -2364,4 +2729,331 @@ function imprimirReciboSueldoPDF(index) {
         </html>
     `);
     ventana.document.close();
+}
+
+
+// =========================================================================
+// MÓDULOS CONECTADOS & FUNCIONES FUTURISTAS 2027 (PROVEEDORES, RRHH, MRP, VISION OCR, DYNAMIC PRICING, VERTICALES)
+// =========================================================================
+async function generarReposicionCompras() {
+    if (!modoBackendConectado) return;
+    const resp = await fetch("/api/compras/reposicion-automatica", {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(`No se pudo generar la OC de reposición: ${d.message || resp.statusText}`);
+        return;
+    }
+    alert(`✅ ${d.mensaje || "Orden de Compra generada"}`);
+    await cargarDatosParaVista("compras", true);
+}
+
+function renderizarTablaProveedores() {
+    const tbody = document.getElementById("tablaProveedores");
+    if (!tbody) return;
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+    tbody.innerHTML = (proveedoresLista || []).map(p => `<tr>
+        <td><strong>${escapeHtml(p.razonSocial)}</strong></td>
+        <td><code>${escapeHtml(p.cuit)}</code></td>
+        <td>${Number(p.plazoPagoDias || 0)} días</td>
+        <td>${Number(p.calificacionDesempeno || 5)}/5 ★</td>
+        <td class="text-warning">${fmt(p.saldoDeuda)}</td>
+    </tr>`).join("") || `<tr><td colspan="5" class="text-muted">Sin proveedores activos.</td></tr>`;
+}
+
+async function crearProveedor(event) {
+    event.preventDefault();
+    if (!modoBackendConectado) return;
+    const bodyStr = JSON.stringify({
+        razonSocial: document.getElementById("provRazon").value.trim(),
+        cuit: document.getElementById("provCuit").value.trim(),
+        plazoPagoDias: Number(document.getElementById("provPlazo").value || 30)
+    });
+    const resp = await fetch("/api/compras/proveedores", {
+        method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error registrando proveedor"); return; }
+    event.target.reset();
+    await cargarDatosParaVista("compras", true);
+}
+
+function poblarSelectEmpleadosRrhh() {
+    const sel = document.getElementById("rrhhEmpleadoSelect");
+    if (!sel) return;
+    sel.innerHTML = `<option value="">+ Nuevo empleado (ingresar nombre)</option>` +
+        (empleadosLista || []).map(e => `<option value="${e.id}">${escapeHtml(e.legajo)} — ${escapeHtml(e.apellido)} ${escapeHtml(e.nombre)} ($${Number(e.sueldoBasicoBruto || 0).toLocaleString("es-AR")})</option>`).join("");
+}
+
+function seleccionarEmpleadoRrhh() {
+    const id = Number(document.getElementById("rrhhEmpleadoSelect")?.value || 0);
+    const emp = (empleadosLista || []).find(e => e.id === id);
+    if (emp) {
+        document.getElementById("rrhhNombre").value = `${emp.apellido} ${emp.nombre}`;
+        document.getElementById("rrhhCargo").value = emp.puestoCargo || "";
+        document.getElementById("rrhhBasico").value = emp.sueldoBasicoBruto || 950000;
+    }
+}
+
+function poblarSelectFormulasBom() {
+    const sel = document.getElementById("prodFormulaSelect");
+    if (!sel) return;
+    sel.innerHTML = (formulasBomLista || []).length
+        ? formulasBomLista.map(f => `<option value="${f.id}">${escapeHtml(f.nombreFormula)} (${escapeHtml(f.productoTerminado?.nombre || "Producto")})</option>`).join("")
+        : `<option value="">Sin fórmulas BOM cargadas</option>`;
+}
+
+async function lanzarNuevaOrdenProduccion(event) {
+    event.preventDefault();
+    if (!modoBackendConectado) return;
+    const formulaId = Number(document.getElementById("prodFormulaSelect").value || 0);
+    const cantidad = Number(document.getElementById("prodCantidadLote").value || 1);
+    if (!formulaId) { alert("Seleccioná una fórmula BOM."); return; }
+    const bodyStr = JSON.stringify({ formula: { id: formulaId }, cantidadPlanificada: cantidad });
+    const resp = await fetch("/api/produccion/ordenes", {
+        method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error lanzando orden de producción"); return; }
+    alert(`✅ Orden ${d.numeroOrden} lanzada en planta (Lote ${d.numeroLoteGenerado}, costo estimado $${Number(d.costoTotalFabricacion || 0).toLocaleString("es-AR")}).`);
+    await cargarDatosParaVista("produccion", true);
+}
+
+async function calcularMrpPlanta() {
+    if (!modoBackendConectado) return;
+    const box = document.getElementById("mrpResultadoBox");
+    const resp = await fetch("/api/produccion/mrp-sugerencias", { headers: headersTenant() });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error MRP")}</span>`; return; }
+
+    const forms = (d.formulasAnalizadas || []).map(f =>
+        `<li><strong>${escapeHtml(f.nombreFormula)}</strong>: capacidad hoy <strong>${f.capacidadFabricacionHoy} UN</strong> · Costo teórico: $${Number(f.costoUnitarioTeorico || 0).toLocaleString("es-AR")}</li>`
+    ).join("");
+    const falts = (d.faltantesParaLote10 || []).map(x =>
+        `<li>⚠️ <code>${escapeHtml(x.sku)}</code> (${escapeHtml(x.insumoNombre)}): stock ${x.stockActual}, faltan <strong>${x.sugerenciaCompra}</strong> para lote de 10</li>`
+    ).join("");
+    box.innerHTML = `<div class="card" style="background:var(--bg-panel); padding:0.9rem; margin-bottom:0;">
+        <strong>⚙️ Explosión MRP Real (Capacidad vs Stock Insumos)</strong>
+        <ul style="margin:0.4rem 0 0.5rem 1.2rem; font-size:0.84rem;">${forms || "<li>Sin fórmulas activas.</li>"}</ul>
+        ${falts ? `<strong class="text-warning">Sugerencias de compra de materia prima:</strong><ul style="margin:0.3rem 0 0 1.2rem; font-size:0.84rem;">${falts}</ul>` : `<span class="pill-success">Stock de insumos suficiente para lotes de 10 unidades.</span>`}
+    </div>`;
+}
+
+async function procesarImagenOcrGemini() {
+    const fileInput = document.getElementById("ocrImagenFile");
+    const box = document.getElementById("ocrResultadoBox");
+    const file = fileInput?.files?.[0];
+    if (!file) { alert("Seleccioná una imagen (PNG, JPEG o WebP) de la factura."); return; }
+    if (file.size > 3 * 1024 * 1024) { alert("La imagen supera el límite de 3 MB."); return; }
+
+    box.innerHTML = `<span class="pill-warning">📷 Analizando imagen con Gemini Vision Multimodal...</span>`;
+    const reader = new FileReader();
+    reader.onload = async () => {
+        try {
+            const bodyStr = JSON.stringify({ imagenBase64: reader.result, mimeType: file.type });
+            const resp = await fetch("/api/ia/ocr-imagen", {
+                method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                pintarResultadoOcr(data);
+            } else {
+                box.innerHTML = `<span class="pill-danger">${escapeHtml(data.message || resp.statusText)}</span>`;
+            }
+        } catch (ex) {
+            box.innerHTML = `<span class="pill-danger">Error enviando imagen al motor Vision.</span>`;
+        }
+    };
+    reader.readAsDataURL(file);
+}
+
+async function calcularDynamicPricingIa() {
+    if (!modoBackendConectado) return;
+    const varUsd = Number(document.getElementById("dpVarUsd")?.value || 10);
+    const margen = Number(document.getElementById("dpMargenObj")?.value || 35);
+    const resp = await fetch(`/api/analitica/dynamic-pricing?variacionDolarPct=${encodeURIComponent(varUsd)}&margenObjetivoPct=${encodeURIComponent(margen)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error calculando Dynamic Pricing"); return; }
+
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    document.getElementById("dpResumenBox").innerHTML =
+        `<span class="pill-warning">Productos en riesgo de erosión: ${d.productosEnRiesgo}/${d.totalProductosAnalizados}</span> ` +
+        `<span class="pill-success" style="margin-left:0.4rem;">Protección mensual estimada: +${fmt(d.impactoEstimadoMensual)}</span>`;
+
+    document.getElementById("tablaDynamicPricing").innerHTML = (d.sugerencias || []).map(s => {
+        const cls = s.estadoPrecio === "PERDIDA_REPOSICION" ? "pill-danger" : (s.estadoPrecio === "MARGEN_EROSIONADO" ? "pill-warning" : "pill-success");
+        return `<tr>
+            <td><strong>${escapeHtml(s.nombre)}</strong><br><small class="text-muted"><code>${escapeHtml(s.sku)}</code></small></td>
+            <td>${fmt(s.costoProyectadoUsd)}</td>
+            <td>${fmt(s.precioActual)} <small class="text-muted">(${s.margenActualPct}%)</small></td>
+            <td class="text-accent"><strong>${fmt(s.precioSugeridoIa)}</strong> <small>(${Number(s.ajusteSugeridoPct) >= 0 ? "+" : ""}${s.ajusteSugeridoPct}%)</small></td>
+            <td><span class="${cls}">${escapeHtml(s.estadoPrecio)}</span></td>
+            <td><button class="btn-outline-sm" style="width:auto; padding:0.2rem 0.5rem;" data-dp-prod-id="${s.productoId}" data-dp-precio="${s.precioSugeridoIa}">⚡ Aplicar</button></td>
+        </tr>`;
+    }).join("") || `<tr><td colspan="6" class="text-muted">Sin artículos para analizar.</td></tr>`;
+}
+
+async function aplicarPrecioIa(productoId, nuevoPrecio) {
+    if (!modoBackendConectado) return;
+    const resp = await fetch(`/api/inventario/productos/${productoId}/precio?nuevoPrecio=${encodeURIComponent(nuevoPrecio)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error actualizando precio"); return; }
+    alert(`✅ Precio de "${d.nombre}" actualizado a $${Number(d.precioVentaBase || 0).toLocaleString("es-AR")}.`);
+    vistasCargadas.delete("inventario");
+    vistasCargadas.delete("pos");
+    await calcularDynamicPricingIa();
+}
+
+// =========================================================================
+// HUB MULTI-VERTICAL 2027 (SERVICIOS, CAJA POS 3.0, LOGÍSTICA POD Ed25519)
+// =========================================================================
+async function cargarVistaVerticales() {
+    if (!modoBackendConectado) return;
+    const headers = headersTenant();
+    try {
+        const [rPerf, rPry, rCaja, rEnt] = await Promise.all([
+            fetch("/api/verticales/perfil-futurista", { headers }),
+            fetch("/api/verticales/proyectos", { headers }),
+            fetch("/api/verticales/caja-pos", { headers }),
+            fetch("/api/verticales/entregas", { headers })
+        ]);
+
+        if (rPerf.ok) {
+            const p = await rPerf.json();
+            document.getElementById("verticalPerfilBox").innerHTML = `
+                <div class="kpi-card"><span class="kpi-label">Vertical Activa</span><h3 class="text-accent" style="font-size:1.05rem;">${escapeHtml(p.vertical)}</h3><small class="kpi-sub">Plan: ${escapeHtml(p.planComercial)}</small></div>
+                <div class="kpi-card"><span class="kpi-label">Proyectos & Abonos</span><h3>${p.proyectosActivos}</h3><small class="kpi-sub">Rentabilidad por hora en vivo</small></div>
+                <div class="kpi-card"><span class="kpi-label">Caja POS 3.0</span><h3 class="${p.cajaPosAbierta ? "text-success" : "text-warning"}">${p.cajaPosAbierta ? "ABIERTA" : "CERRADA"}</h3><small class="kpi-sub">Arqueo ciego antifraude</small></div>
+                <div class="kpi-card"><span class="kpi-label">Hojas de Ruta PoD</span><h3>${p.entregasRegistradas}</h3><small class="kpi-sub">Firmadas con Ed25519</small></div>
+            `;
+        }
+        if (rPry.ok) {
+            const lista = await rPry.json();
+            document.getElementById("tablaProyectosVertical").innerHTML = lista.map(x => {
+                const cls = x.estadoSalud === "RENTABLE" ? "pill-success" : (x.estadoSalud === "AJUSTADO" ? "pill-warning" : "pill-danger");
+                return `<tr>
+                    <td><strong>${escapeHtml(x.nombreProyecto)}</strong><br><small class="text-muted">${escapeHtml(x.clienteNombre)} · Ajuste: ${escapeHtml(x.indiceAjuste || "IPC")}</small></td>
+                    <td><code>${escapeHtml(x.modalidad)}</code></td>
+                    <td>${x.horasImputadas} h (${x.avancePorcentaje}%)</td>
+                    <td class="text-accent"><strong>${x.margenPct}%</strong></td>
+                    <td><span class="${cls}">${escapeHtml(x.estadoSalud)}</span></td>
+                    <td><button class="btn-outline-sm" style="width:auto; padding:0.2rem 0.5rem;" onclick="imputarHorasProyecto(${x.id})">+ Horas</button></td>
+                </tr>`;
+            }).join("") || `<tr><td colspan="6" class="text-muted">Sin proyectos activos.</td></tr>`;
+        }
+        if (rCaja.ok) {
+            const cajas = await rCaja.json();
+            const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+            document.getElementById("tablaCajasPos").innerHTML = cajas.slice(0, 6).map(c => {
+                const abierta = c.estado === "ABIERTA";
+                return `<tr>
+                    <td>${escapeHtml(c.cajero)}</td>
+                    <td>${fmt(c.saldoApertura)}</td>
+                    <td>${fmt(c.totalVentasEfectivo)}</td>
+                    <td class="text-accent">${fmt(c.totalVentasDigitales)}</td>
+                    <td><span class="${abierta ? "pill-success" : "badge-version"}">${escapeHtml(c.estado)}</span>${c.diferenciaArqueo != null ? `<br><small>Dif: ${fmt(c.diferenciaArqueo)}</small>` : ""}</td>
+                    <td>${abierta ? `<button class="btn-outline-sm" style="width:auto; padding:0.2rem 0.5rem;" onclick="cerrarTurnoCajaPos(${c.id})">🔒 Arqueo</button>` : `<small class="text-muted">Cerrada</small>`}</td>
+                </tr>`;
+            }).join("") || `<tr><td colspan="6" class="text-muted">Sin turnos de caja.</td></tr>`;
+        }
+        if (rEnt.ok) {
+            const ents = await rEnt.json();
+            document.getElementById("tablaEntregasVertical").innerHTML = ents.slice(0, 8).map(e => {
+                const entregada = e.estado === "ENTREGADA_POD_ED25519";
+                return `<tr>
+                    <td><code>${escapeHtml(e.codigoRuta)}</code></td>
+                    <td><strong>${escapeHtml(e.destinatario)}</strong><br><small class="text-muted">${escapeHtml(e.direccionZona)}</small></td>
+                    <td>${escapeHtml(e.vehiculoChofer)} (${e.kilometrosEstimados || 0} km)</td>
+                    <td><span class="${entregada ? "pill-success" : "pill-warning"}">${escapeHtml(e.estado)}</span></td>
+                    <td>${entregada ? `<small>${escapeHtml(e.receptorDniNombre)}<br><code class="hash-code">${escapeHtml(String(e.firmaPodEd25519 || "").slice(0, 18))}…</code></small>` : `<small class="text-muted">En tránsito</small>`}</td>
+                    <td>${!entregada ? `<button class="btn-outline-sm" style="width:auto; padding:0.2rem 0.5rem;" onclick="firmarPodEntrega(${e.id})">✍️ Firmar PoD</button>` : `<span class="pill-success">Ed25519 ✓</span>`}</td>
+                </tr>`;
+            }).join("") || `<tr><td colspan="6" class="text-muted">Sin entregas despachadas.</td></tr>`;
+        }
+    } catch (_) {}
+}
+
+async function crearProyectoVertical(event) {
+    event.preventDefault();
+    const bodyStr = JSON.stringify({
+        nombreProyecto: document.getElementById("pryNombre").value.trim(),
+        clienteNombre: document.getElementById("pryCliente").value.trim(),
+        presupuestoAcordado: Number(document.getElementById("pryPresup").value || 0),
+        modalidad: document.getElementById("pryModalidad").value
+    });
+    const resp = await fetch("/api/verticales/proyectos", {
+        method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error creando proyecto"); return; }
+    event.target.reset();
+    await cargarVistaVerticales();
+}
+
+async function imputarHorasProyecto(proyectoId) {
+    const h = prompt("Cantidad de horas trabajadas a imputar:", "8");
+    if (!h) return;
+    const av = prompt("Nuevo % de avance (0 a 100):", "85");
+    const resp = await fetch(`/api/verticales/proyectos/${proyectoId}/imputar-horas?horas=${encodeURIComponent(h)}&nuevoAvance=${encodeURIComponent(av || 80)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error imputando horas"); return; }
+    await cargarVistaVerticales();
+}
+
+async function abrirTurnoCajaPos() {
+    const saldo = Number(document.getElementById("cajaSaldoApertura")?.value || 50000);
+    const resp = await fetch(`/api/verticales/caja-pos/abrir?saldoApertura=${encodeURIComponent(saldo)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error abriendo caja POS"); return; }
+    await cargarVistaVerticales();
+}
+
+async function cerrarTurnoCajaPos(turnoId) {
+    const ar = prompt("Ingresá el efectivo contado en el arqueo ciego ($):", "427500");
+    if (ar === null) return;
+    const resp = await fetch(`/api/verticales/caja-pos/${turnoId}/cerrar?arqueoDeclarado=${encodeURIComponent(ar)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error cerrando caja"); return; }
+    alert(`🔒 Caja cerrada. Diferencia de arqueo: $${Number(d.diferenciaArqueo || 0).toLocaleString("es-AR")}.`);
+    await cargarVistaVerticales();
+}
+
+async function crearHojaRutaVertical(event) {
+    event.preventDefault();
+    const bodyStr = JSON.stringify({
+        destinatario: document.getElementById("rutaDestinatario").value.trim(),
+        direccionZona: document.getElementById("rutaDireccion").value.trim(),
+        vehiculoChofer: document.getElementById("rutaChofer").value.trim(),
+        kilometrosEstimados: Number(document.getElementById("rutaKm").value || 15)
+    });
+    const resp = await fetch("/api/verticales/entregas", {
+        method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error creando hoja de ruta"); return; }
+    event.target.reset();
+    await cargarVistaVerticales();
+}
+
+async function firmarPodEntrega(entregaId) {
+    const receptor = prompt("Nombre y DNI de quien recibe la mercadería:", "María López (DNI 36.112.890)");
+    if (!receptor) return;
+    const resp = await fetch(`/api/verticales/entregas/${entregaId}/firmar-pod?receptorDniNombre=${encodeURIComponent(receptor)}`, {
+        method: "POST", headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) { alert(d.message || "Error firmando PoD"); return; }
+    alert(`✍️ Prueba de Entrega (PoD) firmada criptográficamente con Ed25519!\nFirma: ${String(d.firmaPodEd25519 || "").slice(0, 32)}…`);
+    await cargarVistaVerticales();
 }
