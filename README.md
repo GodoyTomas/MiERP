@@ -1,117 +1,143 @@
-# 🏢 MiERP — Sistema ERP Modular Multi-Tenant con IA & Motor Dinámico de 66 Módulos
+# 🏢 MiERP Enterprise v3.2 — Plataforma ERP Multi-Tenant Zero-Trust, Power BI Studio, IA Agéntica & Verticales 2027
 
 ![Java](https://img.shields.io/badge/Java-17%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0%20Cloud-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
-![Hibernate](https://img.shields.io/badge/Hibernate-JPA-59666C?style=for-the-badge&logo=hibernate&logoColor=white)
+![Zero-Trust](https://img.shields.io/badge/Seguridad-Zero--Trust%20Ed25519%20%2B%20WAF-0ea5e9?style=for-the-badge)
+![AI](https://img.shields.io/badge/IA-Gemini%20Vision%20%2B%20Ag%C3%A9ntica-8b5cf6?style=for-the-badge)
 ![License](https://img.shields.io/badge/Licencia-Todos%20los%20Derechos%20Reservados-red?style=for-the-badge)
 
-**MiERP** es una plataforma **Enterprise Resource Planning (ERP)** moderna y escalable desarrollada en **Java con Spring Boot y MySQL**, diseñada bajo una arquitectura de **Monolito Modular Multi-Tenant impulsada por Feature Flags y Programación Orientada a Aspectos (AOP)**.
-
-A diferencia de los ERPs rígidos tradicionales, **MiERP** cuenta con un **Motor de Onboarding Inteligente (`ConfiguradorModulosService`)** que evalúa las características operativas, fiscales y dimensionales de cada empresa al registrarse (Micro, PyME, Mediana o Gran Empresa) para activar dinámicamente solo los módulos necesarios de un catálogo total de **66 submódulos especializados**, escalando al instante a medida que la organización crece.
+**MiERP Enterprise** es una plataforma **ERP Multi-Tenant** construida en **Java 17 + Spring Boot 3.2.5 + MySQL** (sin dependencias criptográficas ni de frontend externas) que combina **operación contable/fiscal argentina (ARCA)**, **seguridad criptográfica Zero-Trust (`Ed25519` + `Merkle Root` + `JWT/RBAC` + `WAF`)**, **Power BI Studio multidimensional**, **Copiloto IA con Gemini Vision Multimodal** y un **Hub Multi-Vertical 2027** adaptable a cada industria.
 
 ---
 
-## 🚀 Aspectos Técnicos Destacados (Ingeniería de Software)
+## ✨ Capacidades Principales
 
-1. **Guardián de Módulos en Tiempo Real con Spring AOP (`@RequiereModulo`):**
-    * Implementación de la anotación personalizada `@RequiereModulo` y el aspecto interceptor `ValidadorModuloAspect`.
-    * Cada petición HTTP es validada en tiempo de ejecución contra el perfil activo del Tenant (`X-Empresa-Id`), bloqueando con estado `403 FORBIDDEN` cualquier intento de acceso a funcionalidades no contratadas o deshabilitadas para esa empresa.
-2. **Arquitectura Orientada a Eventos Desacoplados (`ApplicationEventPublisher`):**
-    * Los módulos operativos no tienen acoplamiento rígido entre sí.
-    * Al emitir una factura en `sales` (`VentaConfirmadaEvent`) o recibir mercadería en `purchases` (`MercaderiaRecibidaEvent`), los módulos de **Inventario (`ActualizadorStockListener`)** y **Contabilidad (`ContabilidadAutomaticaListener`)** reaccionan de forma asíncrona/transaccional **únicamente si la empresa tiene dichos módulos habilitados**.
-3. **Motor Contable Automático de Partida Doble:**
-    * Validación estricta de balance contable ($\sum \text{Debe} = \sum \text{Haber}$) y generación automática de asientos en el Libro Diario ante operaciones de compra y venta.
-4. **Localización Fiscal y Laboral Argentina:**
-    * Soporte para condiciones frente al IVA (`RESPONSABLE_INSCRIPTO`, `MONOTRIBUTO`, `EXENTO`), emisión de comprobantes electrónicos con autorización **CAE de ARCA (ex-AFIP)** y liquidación de haberes con cálculo automático de antigüedad, presentismo y retenciones de ley (Jubilación 11%, Ley 19.032 3%, Obra Social 3%).
-5. **Optimización Cloud Database (HikariCP Tuning):**
-    * Configuración de pool de conexiones ajustada para entornos de base de datos MySQL en la nube (Filess.io), maximizando el rendimiento con bajo consumo de conexiones concurrentes.
+| Pilar | Qué incluye |
+| :--- | :--- |
+| **🔐 Seguridad Zero-Trust v3** | Autenticación JWT HMAC-SHA256 obligatoria, RBAC real por módulo (`@RequiereModulo` + `Rol.modulosPermitidos`), 2FA TOTP (RFC 6238), Device Binding (anti-session hijacking), **Bóveda Criptográfica `Ed25519` HKDF + Rolling Merkle Root**, **Verificador Público QR sin login**, Regla **Cuatro Ojos** con 2da credencial real, **Modo Búnker** (lockdown `423`), WAF normalizado (URL/Unicode), Anti-MITM (Web Crypto SHA-256), Anti-Replay Nonce y Anti-SSRF IPv4/IPv6. |
+| **📊 Power BI Studio & Evolución 360°** | Análisis multidimensional con slicers interactivos por **Ejercicios (YoY 2025/2026)**, **Clientes**, **Productos** y **Materia Prima/BOM**; Radar de Salud 360°, regresión lineal OLS a 3 meses, Pareto ABC, Scoring de Riesgo de Clientes, OKRs, Gemelo Digital "What-If" y **Dynamic Pricing IA anti-inflación**. |
+| **🤖 IA Agéntica & Gemini Vision** | Copiloto ejecutivo conectado a datos reales del ERP (Gemini LLM con fallback local determinístico), **OCR Multimodal de fotos/escaneos de facturas** con Gemini Vision, Simulador de Cash-Flow 30/60/90 días y Radar de Anomalías. |
+| **🚀 Hub Multi-Vertical 2027** | Onboarding inteligente por **`VerticalEmpresa`** (`COMERCIO_RETAIL`, `INDUSTRIA_MANUFACTURA`, `SERVICIOS_AGENCIA`, `DISTRIBUCION_LOGISTICA`, `AGRO_BIOINDUSTRIA`, `CONSTRUCCION_OBRAS`, `SALUD_FARMACIA`, `HOLDING_MULTIEMPRESA`) y **`PlanComercial`**. Incluye Proyectos & Abonos Recurrentes, Apertura y Arqueo Ciego de Caja POS 3.0, Explosión MRP Real con descuento automático de BOM, y Hojas de Ruta con **Prueba de Entrega (PoD) firmada `Ed25519`**. |
+| **⚖️ Operación ERP Argentina** | Facturación electrónica ARCA con CAE y QR RG 4892, Notas de Crédito con reversión contable y reposición de stock, Libro IVA Ventas Digital CSV, Contabilidad Partida Doble automática, Bimoneda ARS/USD (BNA/MEP/CCL), Conciliación Bancaria estricta por signo y monto, RRHH con asistencias/extras/SAC/F.931, Autopilot Workflows ejecutables, Outbox Transaccional y Portales B2B con token HMAC. |
+| **⚡ Optimizado para Cloud DB (`pool=2`)** | `@EntityGraph` sin N+1, caché reactiva en Dashboard y Power BI Studio (`< 16 ms` en hits), webhooks HTTP fuera de `@Transactional`, compresión GZIP y fast-path de arranque en `DataSeeder`. |
 
 ---
 
-## 🧩 Catálogo de los 66 Módulos del Sistema
+## 🏗️ Arquitectura General
 
-El sistema organiza sus 66 capacidades en **10 áreas empresariales**:
-
-| Área / Dominio | Paquete Java | Módulos Incluidos (1 al 66) |
-| :--- | :--- | :--- |
-| **1. Administración y Gestión** | `core.tenant` / `core.security` | **01.** Dashboard principal · **02.** Multi-empresa y sucursales · **03.** Usuarios, roles y permisos · **04.** Configuración general · **05.** Gestión documental |
-| **2. Ventas y Comercialización** | `modules.sales` | **06.** Ventas (Presupuestos, Pedidos, Facturación) · **07.** CRM · **08.** Clientes y Cuentas Corrientes · **09.** Facturación Electrónica ARCA · **10.** Punto de Venta (POS) · **11.** Vendedores y Comisiones · **12.** Precios y Promociones |
-| **3. Compras y Proveedores** | `modules.purchases` | **13.** Órdenes de Compra · **14.** Proveedores y Calificación · **15.** Cuentas Corrientes Proveedores · **16.** Comparador de Presupuestos · **17.** Control de Recepción y Calidad |
-| **4. Stock, Depósitos y Logística** | `modules.inventory` | **18.** Inventario en Tiempo Real y Kardex · **19.** Gestión Multi-Depósito · **20.** Transferencias · **21.** Trazabilidad por Lotes · **22.** Ajustes de Inventario · **23.** Códigos de Barra y QR · **24.** Logística y Distribución · **25.** Gestión de Flota |
-| **5. Finanzas y Contabilidad** | `modules.finance` | **26.** Contabilidad General (Libro Diario/Mayor y Plan de Cuentas) · **27.** Tesorería · **28.** Caja y Conciliación Bancaria · **29.** Gestión de Pagos · **30.** Gestión de Cobranzas · **31.** Impuestos (IVA/Retenciones) · **32.** Presupuestos Financieros · **33.** Costos y Rentabilidad |
-| **6. Recursos Humanos** | `modules.hr` | **34.** Legajos Digitales de Empleados · **35.** Liquidación de Sueldos · **36.** Control de Asistencia y Horas Extras · **37.** Vacaciones y Licencias · **38.** Evaluación de Desempeño · **39.** Reclutamiento |
-| **7. Producción y Manufactura** | `modules.manufacturing` | **40.** Órdenes de Producción · **41.** Planificación MRP · **42.** Fórmulas y Listas de Materiales (BOM) · **43.** Control de Procesos · **44.** Control de Calidad · **45.** Mantenimiento · **46.** Costos de Fabricación |
-| **8. Business Intelligence (BI)** | `modules.bi` | **47.** Business Intelligence · **48.** Reportes Dinámicos · **49.** Indicadores KPI en Tiempo Real · **50.** Pronósticos Financieros · **51.** Análisis Comparativo |
-| **9. Tecnología e IA** | `modules.ai` | **52.** Asistente Inteligente Conversacional con IA · **53.** Automatización de Procesos · **54.** Alertas Inteligentes (Stock Crítico y Deudas) · **55.** Predicción de Demanda · **56.** Reconocimiento Documental OCR · **57.** Centro de Notificaciones |
-| **10. Seguridad e Integraciones** | `core.audit` / `core.security` | **58.** Auditoría del Sistema · **59.** Seguridad Avanzada (2FA/MFA) · **60.** Copias de Seguridad · **61.** API REST · **62.** Portal Clientes · **63.** Portal Proveedores · **64.** App Móvil · **65.** Integración Bancaria · **66.** E-commerce |
-
----
-
-## 🏗️ Arquitectura de Paquetes
-
-```text
-com.godoytomas.mierp
-├── core
-│   ├── audit                   # Módulo 58: Registro inmutable de auditoría de operaciones
-│   ├── security                # Módulos 3 y 59: Usuarios, Roles granulares, MFA y SecurityConfig
-│   └── tenant                  # Módulo 2: Empresas, Sucursales, Enum de 66 Módulos y Aspecto AOP (@RequiereModulo)
-├── modules
-│   ├── ai                      # Módulos 52-57: Copiloto Ejecutivo IA y diagnóstico automatizado
-│   ├── bi                      # Módulos 1 y 47-51: Motor de KPIs, alertas y proyecciones financieras
-│   ├── finance                 # Módulos 26-33: Plan de cuentas, Partida Doble automática y Tesorería
-│   ├── hr                      # Módulos 34-39: Legajos, Asistencia y Liquidación de Haberes de Ley
-│   ├── inventory               # Módulos 18-25: Productos, Depósitos, Kardex y Listener de Stock
-│   ├── manufacturing           # Módulos 40-46: Listas de Materiales (BOM), MRP y Control de Calidad
-│   ├── purchases               # Módulos 13-17: Proveedores, Órdenes de Compra y Recepción
-│   └── sales                   # Módulos 6-12: Clientes, Cuentas Corrientes y Facturación Electrónica ARCA
-└── MierpApplication.java
+```mermaid
+flowchart TB
+    UI["Frontend SPA (index.html + app.js)<br/>Web Crypto SHA-256 · Nonce · SVG Power BI · POS Offline"] --> WAF["SecurityShieldFilter<br/>WAF · Rate Limit · Anti-MITM · Anti-Replay · Modo Búnker"]
+    WAF --> JWT["JwtTenantFilter<br/>JWT HS256 · Device Binding · Tenant Isolation"]
+    JWT --> AOP["ValidadorModuloAspect (Spring AOP)<br/>@RequiereModulo + RBAC Rol.modulosPermitidos"]
+    AOP --> CTRL["17 @RestController (84 Endpoints REST)"]
+    CTRL --> MODS["11 Módulos de Negocio + Event Bus<br/>Sales · Purchases · Inventory · Finance · HR · Mfg · BI · Analytics · AI · Automation · Verticals"]
+    MODS --> VAULT["Bóveda Criptográfica Zero-Trust<br/>Ed25519 HKDF · Merkle Root · Auditoría SHA-256 · Cuatro Ojos"]
+    MODS --> DB[("MySQL 8.0 Cloud (HikariCP pool=2)")]
+    VAULT --> DB
 ```
 
 ---
 
-## 🔌 Principales Endpoints REST
+## ⚙️ Instalación y Ejecución Local
 
-Todas las rutas operativas validan automáticamente la cabecera `X-Empresa-Id` mediante `@RequiereModulo`:
+### Requisitos
+- **Java 17 LTS** (JDK 17+)
+- **MySQL 8.0** (local o cloud como Filess.io)
+- Maven Wrapper incluido (`.\mvnw.cmd` en Windows / `./mvnw` en Linux/macOS)
 
-* **Onboarding y Empresas (`core.tenant`):**
-    * `POST /api/empresas/onboarding` — Registra una empresa y autoconfigura sus módulos activos según sus características.
-    * `GET /api/empresas` — Lista las empresas registradas y su matriz de módulos habilitados.
-* **Dashboard y Business Intelligence (`modules.bi`):**
-    * `GET /api/dashboard/resumen` — Devuelve KPIs de facturación, deuda, alertas de stock crítico y pronóstico a 30 días.
-* **Asistente Inteligente con IA (`modules.ai`):**
-    * `POST /api/ia/consultar` — Procesa consultas gerenciales en lenguaje natural sobre el estado real del ERP.
-* **Inventario y Alertas (`modules.inventory`):**
-    * `GET /api/inventario/productos` | `POST /api/inventario/productos`
-    * `GET /api/inventario/alertas-stock-bajo` — Detecta artículos por debajo del stock mínimo de reposición.
-* **Ventas y Facturación ARCA (`modules.sales`):**
-    * `GET /api/ventas/clientes` | `POST /api/ventas/clientes`
-    * `POST /api/ventas/facturar` — Emite comprobante, calcula IVA, controla límite de crédito, genera CAE ARCA y dispara eventos a Stock y Contabilidad.
-* **Compras y Recepción (`modules.purchases`):**
-    * `POST /api/compras/ordenes` — Genera Orden de Compra.
-    * `POST /api/compras/ordenes/{id}/recibir` — Registra recepción conforme, actualiza costo de reposición, suma stock e impacta deuda.
-* **Finanzas y Contabilidad (`modules.finance`):**
-    * `GET /api/finanzas/libro-diario` | `GET /api/finanzas/plan-cuentas`
-    * `POST /api/finanzas/tesoreria/movimientos` — Registra cobros y pagos por caja, banco, cheque o QR.
-* **Recursos Humanos (`modules.hr`):**
-    * `POST /api/rrhh/empleados` | `POST /api/rrhh/liquidar/{empleadoId}?periodo=2026-11`
-* **Producción e Industria (`modules.manufacturing`):**
-    * `POST /api/produccion/ordenes` | `POST /api/produccion/ordenes/{id}/control-calidad`
+### 1. Configurar credenciales locales (archivo ignorado por Git)
+Crear `src/main/resources/application-secret.properties`:
+
+```properties
+# Base de datos MySQL
+DB_HOST=tu_host_mysql
+DB_PORT=3307
+DB_NAME=mierp_db
+DB_USER=tu_usuario
+DB_PASS=tu_password
+
+# Secretos criptográficos (recomendado >= 32 caracteres aleatorios en producción)
+JWT_SECRET=tu-clave-hmac-sha256-super-segura-minimo-32-bytes
+VAULT_ED25519_SECRET=tu-semilla-dedicada-ed25519-independiente-del-jwt
+
+# Copiloto IA & Gemini Vision Multimodal (opcional; si se omite usa motor local)
+GEMINI_API_KEY=tu_api_key_gemini
+```
+
+### 2. Compilar y ejecutar
+```powershell
+# Compilar y validar sin errores
+.\mvnw.cmd clean compile
+
+# Iniciar servidor en http://localhost:8080
+.\mvnw.cmd spring-boot:run
+```
+
+- **Aplicación Web (SPA):** `http://localhost:8080`
+- **Swagger UI / OpenAPI 3:** `http://localhost:8080/swagger-ui.html`
 
 ---
 
-## ⚙️ Configuración y Ejecución Local
+## 🔑 Cuentas Demo Sembradas (`DataSeeder`)
 
-1. Clonar el repositorio y abrir en **IntelliJ IDEA** (JDK 17+ y Maven).
-2. Crear el archivo `src/main/resources/application-secret.properties` (excluido en `.gitignore` por seguridad) con las credenciales de la base de datos MySQL en la nube:
-   ```properties
-   DB_HOST=tu_host_mysql
-   DB_PORT=3307
-   DB_NAME=mierp_db
-   DB_USER=tu_usuario
-   DB_PASS=tu_password
-   ```
-3. Ejecutar la clase principal `MierpApplication`. Hibernate inicializará y actualizará automáticamente el esquema relacional completo.
+En el primer arranque, `DataSeeder` inicializa dos empresas completas con registros de ejemplo en todos los módulos (contraseña demo unificada: **`MiERP2026!`**):
+
+| Empresa (Tenant) | Vertical / Plan | Módulos | Usuario | Rol RBAC | Uso sugerido |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| **Industrias Metalúrgicas del NEA S.A.** (`CUIT 30-68991234-9`) | `INDUSTRIA_MANUFACTURA` · `ENTERPRISE_AI` | 65 | `admin@metalnea.com.ar` | `ADMIN` | Acceso completo (Power BI, IA, MRP, Bóveda, Búnker) |
+| **Industrias Metalúrgicas del NEA S.A.** | `INDUSTRIA_MANUFACTURA` | 65 | `ventas@metalnea.com.ar` | `VENDEDOR_POS` | Probar bloqueo RBAC (`403` en Contabilidad/Búnker) |
+| **Industrias Metalúrgicas del NEA S.A.** | `INDUSTRIA_MANUFACTURA` | 65 | `cfo@metalnea.com.ar` | `CONTADOR` | 2da Firma real en Regla **Cuatro Ojos** |
+| **Comercial Posadas S.R.L.** (`CUIT 30-71548921-4`) | `COMERCIO_RETAIL` · `PRO` | 36 | `admin@posadastech.com.ar` | `ADMIN` | Operación PyME Retail (POS, Stock, Compras, USD, Bancos) |
+| **Comercial Posadas S.R.L.** | `COMERCIO_RETAIL` | 36 | `ventas@posadastech.com.ar` | `VENDEDOR_POS` | Caja POS y Ventas restringidas por rol |
+| **Comercial Posadas S.R.L.** | `COMERCIO_RETAIL` | 36 | `cfo@posadastech.com.ar` | `CONTADOR` | 2da Firma real en Regla **Cuatro Ojos** |
+
+> Desde la barra lateral izquierda (`#tenantSelect`) podés alternar con 1 clic entre **MetalNEA** y **Posadas Tech** (realizando autenticación JWT real y recarga aislada) o crear tu propia empresa desde **+ Nueva Empresa (Onboarding)**.
+
+---
+
+## 📚 Documentación Detallada
+
+La documentación técnica completa del proyecto está organizada en la carpeta [`docs/`](./docs):
+
+1. **[Arquitectura y Seguridad Zero-Trust (`docs/ARQUITECTURA_Y_SEGURIDAD.md`)](./docs/ARQUITECTURA_Y_SEGURIDAD.md):** diseño multi-tenant, AOP + RBAC, criptografía `Ed25519` HKDF, Rolling Merkle Root, cadena de auditoría, WAF, Anti-MITM, Anti-Replay, Cuatro Ojos, Modo Búnker y tuning de rendimiento para Filess.io.
+2. **[Referencia Completa de API REST (`docs/API_REFERENCE.md`)](./docs/API_REFERENCE.md):** catálogo verificado de los **17 controladores y 84 endpoints**, cabeceras de seguridad, códigos de error estándar y módulos requeridos.
+3. **[Guía Funcional de Módulos y Verticales 2027 (`docs/GUIA_MODULOS_Y_VERTICALES.md`)](./docs/GUIA_MODULOS_Y_VERTICALES.md):** mapa completo de módulos operativos, flujos de negocio integrados por eventos, Power BI Studio, Copiloto IA / Gemini Vision, Dynamic Pricing, MRP Real y Hub Multi-Vertical.
+
+---
+
+## 📁 Estructura del Proyecto (`124` archivos Java)
+
+```text
+MiERP/
+├── docs/                                # Documentación técnica y funcional
+│   ├── ARQUITECTURA_Y_SEGURIDAD.md
+│   ├── API_REFERENCE.md
+│   └── GUIA_MODULOS_Y_VERTICALES.md
+├── src/main/java/com/godoytomas/mierp/
+│   ├── core/
+│   │   ├── audit/                       # Auditoría inmutable encadenada SHA-256 (@Auditable)
+│   │   ├── security/                    # JWT, RBAC, 2FA TOTP, WAF, Anti-Fraude, Bóveda Ed25519, Cuatro Ojos
+│   │   └── tenant/                      # Multi-tenant, VerticalEmpresa, ConfiguradorModulos, AOP, DataSeeder
+│   ├── modules/
+│   │   ├── ai/                          # Copiloto IA (Gemini + local), OCR Texto & Gemini Vision, Cash-Flow
+│   │   ├── analytics/                   # Power BI Studio, Salud 360°, OLS, Pareto ABC, OKRs, Dynamic Pricing
+│   │   ├── automation/                  # Autopilot Workflows, Webhooks HMAC, Outbox Transaccional, E-Commerce
+│   │   ├── bi/                          # Dashboard ejecutivo con caché reactiva
+│   │   ├── finance/                     # Partida doble automática, Bimoneda USD, Conciliación Bancaria estricta
+│   │   ├── hr/                          # Legajos, Asistencias, Liquidación con SAC y Libro F.931 CSV
+│   │   ├── inventory/                   # Productos, Multi-Depósito, Stock, Kardex y Listeners de eventos
+│   │   ├── manufacturing/               # Fórmulas BOM, Explosión MRP real, Órdenes, Calidad y Lotes
+│   │   ├── portal/                      # Portales B2B Clientes/Proveedores con token HMAC firmado
+│   │   ├── purchases/                   # Proveedores, Órdenes de Compra, Recepción y Reposición automática
+│   │   ├── sales/                       # Clientes, Cta. Cte., Facturación ARCA, NC, QR RG 4892, IVA Digital
+│   │   └── verticals/                   # Hub 2027: Proyectos/Abonos, Caja POS 3.0, Logística PoD Ed25519
+│   └── MierpApplication.java
+└── src/main/resources/
+    ├── application.properties           # Configuración base (sin secretos)
+    └── static/                          # SPA Enterprise (index.html, app.js, styles.css)
+```
 
 ---
 
@@ -119,4 +145,4 @@ Todas las rutas operativas validan automáticamente la cabecera `X-Empresa-Id` m
 
 **Copyright (c) 2026 Tomás Godoy. Todos los derechos reservados (All Rights Reserved).**
 
-Este software, su arquitectura y su código fuente son propiedad exclusiva de **Tomás Godoy**. El código se publica en este repositorio únicamente con fines de demostración técnica y portafolio profesional. Queda estrictamente prohibida su reproducción, distribución, modificación o uso comercial sin autorización expresa y por escrito del autor. Consulta el archivo [LICENSE](./LICENSE) para más detalles.
+Este software, su arquitectura y su código fuente son propiedad exclusiva de **Tomás Godoy**. El código se publica únicamente con fines de demostración técnica y portafolio profesional. Queda prohibida su reproducción, distribución, modificación o uso comercial sin autorización expresa y por escrito del autor. Ver [LICENSE](./LICENSE).
