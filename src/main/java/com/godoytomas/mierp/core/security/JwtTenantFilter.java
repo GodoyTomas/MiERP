@@ -39,6 +39,16 @@ public class JwtTenantFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
+            String path = request.getRequestURI() != null ? request.getRequestURI() : "";
+            // Permitir login, onboarding y verificadores públicos sin bloquear por un JWT viejo/expirado del navegador
+            if (path.equals("/api/auth/login")
+                    || path.equals("/api/empresas/onboarding")
+                    || path.startsWith("/api/boveda/verificar-publico/")
+                    || path.startsWith("/api/portal/publico/")) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 String token = authHeader.substring(7).trim();

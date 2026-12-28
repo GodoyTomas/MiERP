@@ -139,8 +139,9 @@ public class AuthController {
         Usuario usuario = null;
         if (empresaId != null) {
             usuario = usuarioRepository.findByEmpresaIdAndEmail(empresaId, emailNorm).orElse(null);
-        } else {
-            // Soporta el mismo email registrado en distintas empresas sin lanzar IncorrectResultSizeDataAccessException
+        }
+        // Fallback automático: si el navegador envió un X-Empresa-Id de otra empresa anterior, buscar por email+clave en todas las empresas
+        if (usuario == null) {
             List<Usuario> candidatos = usuarioRepository.findAllByEmail(emailNorm);
             for (Usuario c : candidatos) {
                 if (c.isActivo() && passwordEncoder.matches(req.getPassword(), c.getPasswordHash())) {
@@ -165,6 +166,17 @@ public class AuthController {
         threatMonitorService.limpiarLoginFallido(lockKey);
 
         List<String> rolesNombres = usuario.getRoles().stream().map(Rol::getNombre).toList();
+        boolean esAdmin = rolesNombres.contains("ADMIN") || rolesNombres.contains("SUPERADMIN");
+        List<String> modulosPermitidos = esAdmin
+                ? List.of("*")
+                : usuario.getRoles().stream()
+                        .filter(Rol::isActivo)
+                        .filter(r -> r.getModulosPermitidos() != null)
+                        .flatMap(r -> r.getModulosPermitidos().stream())
+                        .map(CodigoModulo::name)
+                        .distinct()
+                        .toList();
+
         String deviceFp = jwtTokenService.calcularDeviceFingerprint(
                 httpRequest != null ? httpRequest.getHeader("User-Agent") : null, ip);
         String token = jwtTokenService.generarToken(usuario, rolesNombres, deviceFp);
@@ -178,6 +190,8 @@ public class AuthController {
         resp.put("empresaId", usuario.getEmpresa().getId());
         resp.put("empresaNombre", usuario.getEmpresa().getRazonSocial());
         resp.put("roles", rolesNombres);
+        resp.put("esAdmin", esAdmin);
+        resp.put("modulosPermitidos", modulosPermitidos);
         resp.put("mfaHabilitado", usuario.isMfaHabilitado());
         return ResponseEntity.ok(resp);
     }

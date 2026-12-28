@@ -77,11 +77,16 @@ public class AnaliticaEstrategicaService {
         this.formulaBomRepository = formulaBomRepository;
     }
 
+    private final ConcurrentHashMap<String, CachedPanel> cuboCache = new ConcurrentHashMap<>();
+
     public void invalidarCachePanel(Long empresaId) {
-        if (empresaId != null) panelCache.remove(empresaId);
+        if (empresaId != null) {
+            panelCache.remove(empresaId);
+            String prefix = empresaId + "|";
+            cuboCache.keySet().removeIf(k -> k.startsWith(prefix));
+        }
     }
 
-    @Transactional(readOnly = true)
     public Map<String, Object> construirPanel360(Long empresaId) {
         long now = System.currentTimeMillis();
         CachedPanel cached = panelCache.get(empresaId);
@@ -115,15 +120,21 @@ public class AnaliticaEstrategicaService {
     // =========================================================================
     // CUBO MULTIDIMENSIONAL ESTILO POWER BI (Ejercicios, Clientes, Productos, Materia Prima)
     // =========================================================================
-    @Transactional(readOnly = true)
     public Map<String, Object> construirCuboPowerBi(Long empresaId, String ejercicioFiltro,
                                                     String tipoProductoFiltro, String condicionIvaFiltro) {
-        Empresa empresa = empresaRepository.findById(empresaId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
-
         String ejNorm = (ejercicioFiltro == null || ejercicioFiltro.isBlank()) ? "TODOS" : ejercicioFiltro.trim().toUpperCase();
         String tipoNorm = (tipoProductoFiltro == null || tipoProductoFiltro.isBlank()) ? "TODOS" : tipoProductoFiltro.trim().toUpperCase();
         String ivaNorm = (condicionIvaFiltro == null || condicionIvaFiltro.isBlank()) ? "TODOS" : condicionIvaFiltro.trim().toUpperCase();
+
+        String cacheKey = empresaId + "|" + ejNorm + "|" + tipoNorm + "|" + ivaNorm;
+        long now = System.currentTimeMillis();
+        CachedPanel cachedCubo = cuboCache.get(cacheKey);
+        if (cachedCubo != null && cachedCubo.expiresAt > now) {
+            return cachedCubo.data;
+        }
+
+        Empresa empresa = empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada: " + empresaId));
 
         List<MetricaEvolucionMensual> histTotal = evolucionRepository.findByEmpresaIdOrderByPeriodoAnioMesAsc(empresaId);
         List<Producto> productos = productoRepository.findByEmpresaIdAndActivoTrue(empresaId);
@@ -421,6 +432,8 @@ public class AnaliticaEstrategicaService {
         resp.put("porProductos", Map.of("detalle", dimProductos, "composicionInventario", composicionInventario));
         resp.put("porMateriaPrima", Map.of("detalle", dimMateriaPrima, "totalCapital", bd(capitalMateriaPrima), "criticas", mpCriticas, "impactoUsd15Total", bd(capitalMateriaPrima * 0.15)));
         resp.put("panel360", construirPanel360(empresaId));
+        if (cuboCache.size() > 200) cuboCache.clear();
+        cuboCache.put(cacheKey, new CachedPanel(resp, System.currentTimeMillis() + PANEL_CACHE_TTL_MS));
         return resp;
     }
 

@@ -90,12 +90,23 @@ const COMMAND_ACTIONS = [
     { titulo: "✅ Verificar Integridad Cadena Auditoría SHA-256", tag: "M58", fn: () => { mostrarVista("seguridad"); verificarCadenaAuditoria(); } }
 ];
 
+function leerJsonLocalSeguro(clave, fallback) {
+    try {
+        const raw = localStorage.getItem(clave);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+        localStorage.removeItem(clave);
+        return fallback;
+    }
+}
+
 let empresasDisponibles = [];
 let empresaActual = null;
 let modoBackendConectado = false;
 let jwtToken = localStorage.getItem("mierp_jwt") || "";
 let jwtEmail = localStorage.getItem("mierp_email") || "";
 let jwtEmpresaId = Number(localStorage.getItem("mierp_jwt_empresa_id") || 0);
+let jwtModulosPermitidos = leerJsonLocalSeguro("mierp_jwt_mods", ["*"]);
 let cotizacionUsdVenta = 1160;
 
 const TITULOS_VISTAS = {
@@ -178,8 +189,9 @@ function escapeHtml(value) {
 
 function headersTenant(conJson = false) {
     const h = {};
-    if (empresaActual && empresaActual.id != null) {
-        h["X-Empresa-Id"] = String(empresaActual.id);
+    const empIdEfectivo = jwtEmpresaId || (empresaActual && empresaActual.id != null ? empresaActual.id : null);
+    if (empIdEfectivo != null) {
+        h["X-Empresa-Id"] = String(empIdEfectivo);
     }
     if (jwtToken) {
         h["Authorization"] = "Bearer " + jwtToken;
@@ -190,8 +202,28 @@ function headersTenant(conJson = false) {
     return h;
 }
 
-async function headersSeguroConIntegridad(bodyString = "") {
-    const h = headersTenant(true);
+function limpiarEstadoOperativoEnMemoria() {
+    productosLista = [];
+    ventasLista = [];
+    comprasLista = [];
+    asientosLista = [];
+    recibosLista = [];
+    produccionLista = [];
+    workflowsLista = [];
+    auditoriaLista = [];
+    cotizacionesLista = [];
+    tesoreriaLista = [];
+    proveedoresLista = [];
+    empleadosLista = [];
+    formulasBomLista = [];
+    analiticaPanel360 = null;
+    cuboPowerBi = null;
+    posCarrito = [];
+    vistasCargadas.clear();
+}
+
+async function headersSeguroConIntegridad(bodyString = "", incluirSesion = true) {
+    const h = incluirSesion ? headersTenant(true) : { "Content-Type": "application/json" };
     h["X-MiERP-Timestamp"] = String(Date.now());
     h["X-MiERP-Nonce"] = (window.crypto && crypto.randomUUID)
         ? crypto.randomUUID()
@@ -206,7 +238,10 @@ async function headersSeguroConIntegridad(bodyString = "") {
 }
 
 function tieneModulo(codigo) {
-    return Boolean(empresaActual && Array.isArray(empresaActual.modulosActivos) && empresaActual.modulosActivos.includes(codigo));
+    const empresaLoTiene = Boolean(empresaActual && Array.isArray(empresaActual.modulosActivos) && empresaActual.modulosActivos.includes(codigo));
+    if (!empresaLoTiene) return false;
+    if (!Array.isArray(jwtModulosPermitidos) || jwtModulosPermitidos.includes("*")) return true;
+    return jwtModulosPermitidos.includes(codigo);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -299,9 +334,10 @@ async function ejecutarLoginJwtCore(email, password, codigoTotp) {
     if (errBox) errBox.innerHTML = "";
     try {
         const bodyStr = JSON.stringify({ email, password, codigoTotp: codigoTotp || null });
+        // Login SIEMPRE sin X-Empresa-Id ni Bearer viejo para permitir cambiar libremente entre empresas!
         const resp = await fetch("/api/auth/login", {
             method: "POST",
-            headers: await headersSeguroConIntegridad(bodyStr),
+            headers: await headersSeguroConIntegridad(bodyStr, false),
             body: bodyStr
         });
         const data = await resp.json().catch(() => ({}));
@@ -312,9 +348,11 @@ async function ejecutarLoginJwtCore(email, password, codigoTotp) {
         jwtToken = data.token;
         jwtEmail = data.email;
         jwtEmpresaId = Number(data.empresaId || 0);
+        jwtModulosPermitidos = Array.isArray(data.modulosPermitidos) ? data.modulosPermitidos : ["*"];
         localStorage.setItem("mierp_jwt", jwtToken);
         localStorage.setItem("mierp_email", jwtEmail);
         localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
+        localStorage.setItem("mierp_jwt_mods", JSON.stringify(jwtModulosPermitidos));
         cerrarModalLoginZeroTrust();
         actualizarBadgeJwt();
         await cargarEmpresaAutenticadaYArrancar();
@@ -344,15 +382,26 @@ async function inicializarAplicacion() {
 
 async function cargarEmpresaAutenticadaYArrancar() {
     const statusEl = document.getElementById("apiStatusIndicator");
+    limpiarEstadoOperativoEnMemoria();
+    empresaActual = null;
+    empresasDisponibles = [];
+
     try {
-        const resp = await fetch("/api/empresas", { headers: headersTenant() });
-        if (resp.status === 401) {
+        // Enviar SOLO Authorization Bearer (sin X-Empresa-Id viejo) para obtener la empresa exacta del JWT activo
+        const resp = await fetch("/api/empresas/actual", {
+            headers: { "Authorization": "Bearer " + jwtToken }
+        });
+        if (resp.status === 401 || resp.status === 403) {
             cerrarSesionJwt(true);
             abrirModalLoginZeroTrust();
             return;
         }
         if (!resp.ok) throw new Error("API sin conexión a BD");
-        empresasDisponibles = await resp.json();
+        const emp = await resp.json();
+        empresasDisponibles = [emp];
+        empresaActual = emp;
+        jwtEmpresaId = Number(emp.id || jwtEmpresaId);
+        localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
         modoBackendConectado = true;
         if (statusEl) {
             statusEl.textContent = "● Backend Java Zero-Trust Conectado";
@@ -361,20 +410,12 @@ async function cargarEmpresaAutenticadaYArrancar() {
     } catch (e) {
         modoBackendConectado = false;
         if (statusEl) {
-            statusEl.textContent = "● Modo Demo Interactivo (Sin BD Remota)";
+            statusEl.textContent = "● Error de conexión con Backend";
             statusEl.className = "status-pill demo";
         }
+        return;
     }
 
-    if (empresasDisponibles.length === 0) {
-        empresasDisponibles = [
-            crearEmpresaSimulada(1, "Comercial Posadas S.R.L.", "30-71548921-4", "RESPONSABLE_INSCRIPTO", "PYME", true, true, false, true, false, false),
-            crearEmpresaSimulada(2, "Industrias Metalúrgicas del NEA S.A.", "30-68991234-9", "RESPONSABLE_INSCRIPTO", "GRAN_EMPRESA", true, true, true, true, true, true)
-        ];
-        cargarRespaldosDemo();
-    }
-
-    empresaActual = empresasDisponibles[0];
     renderizarSelectorEmpresas();
     await actualizarInterfazSegunTenant();
 }
@@ -436,26 +477,52 @@ function crearEmpresaSimulada(id, razonSocial, cuit, condicionIva, tamano, pos, 
 
 function renderizarSelectorEmpresas() {
     const select = document.getElementById("tenantSelect");
+    if (!select) return;
     select.innerHTML = "";
-    empresasDisponibles.forEach(emp => {
-        const opt = document.createElement("option");
-        opt.value = emp.id;
-        opt.textContent = `${emp.razonSocial} (${emp.tamano})`;
-        if (empresaActual && emp.id === empresaActual.id) opt.selected = true;
-        select.appendChild(opt);
+
+    if (empresaActual) {
+        const optActual = document.createElement("option");
+        optActual.value = "ACTUAL";
+        optActual.textContent = `✓ ${empresaActual.razonSocial} (${empresaActual.tamano})`;
+        optActual.selected = true;
+        select.appendChild(optActual);
+    }
+
+    const accesosCambio = [
+        { cuit: "30-71548921-4", email: "admin@posadastech.com.ar", label: "⇄ Cambiar a Comercial Posadas S.R.L. (PYME)" },
+        { cuit: "30-68991234-9", email: "admin@metalnea.com.ar", label: "⇄ Cambiar a Industrias Metalúrgicas del NEA S.A. (GRAN_EMPRESA)" }
+    ];
+    accesosCambio.forEach(item => {
+        if (!empresaActual || empresaActual.cuit !== item.cuit) {
+            const opt = document.createElement("option");
+            opt.value = "SWITCH:" + item.email;
+            opt.textContent = item.label;
+            select.appendChild(opt);
+        }
     });
+
+    const optModal = document.createElement("option");
+    optModal.value = "MODAL_LOGIN";
+    optModal.textContent = "🔑 Ingresar con otra cuenta / Rol RBAC...";
+    select.appendChild(optModal);
 }
 
 async function cambiarEmpresaActiva() {
-    const idSeleccionado = Number(document.getElementById("tenantSelect").value);
-    empresaActual = empresasDisponibles.find(e => e.id === idSeleccionado);
-    posCarrito = [];
-    vistasCargadas.clear();
-    // Evitar conflicto de JWT de otra empresa al cambiar de Tenant en el selector
-    if (jwtToken && jwtEmpresaId && empresaActual && jwtEmpresaId !== empresaActual.id) {
-        cerrarSesionJwt(true);
+    const val = document.getElementById("tenantSelect").value;
+    if (val === "ACTUAL") return;
+    if (val === "MODAL_LOGIN") {
+        renderizarSelectorEmpresas();
+        abrirModalLoginZeroTrust();
+        return;
     }
-    await actualizarInterfazSegunTenant();
+    if (val.startsWith("SWITCH:")) {
+        const emailDestino = val.slice("SWITCH:".length);
+        const ok = await ejecutarLoginJwtCore(emailDestino, "MiERP2026!", "");
+        if (!ok) {
+            renderizarSelectorEmpresas();
+            abrirModalLoginZeroTrust();
+        }
+    }
 }
 
 async function actualizarInterfazSegunTenant() {
@@ -479,14 +546,14 @@ async function actualizarInterfazSegunTenant() {
         const modReq = link.getAttribute("data-mod");
         const modAny = link.getAttribute("data-mod-any");
         const permitido = modAny
-            ? modAny.split(",").some(m => modulosSet.has(m.trim()))
-            : modulosSet.has(modReq);
+            ? modAny.split(",").some(m => tieneModulo(m.trim()))
+            : tieneModulo(modReq);
         if (permitido) {
             link.classList.remove("locked");
             link.title = "Módulo Habilitado";
         } else {
             link.classList.add("locked");
-            link.title = `Bloqueado por @RequiereModulo(${modReq || modAny}) para esta empresa`;
+            link.title = `Bloqueado por @RequiereModulo(${modReq || modAny}) o por permisos RBAC del rol actual`;
         }
     });
 
@@ -957,7 +1024,7 @@ async function finalizarVentaPos() {
     }
 
     // Cola Offline-First en localStorage
-    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    const cola = leerJsonLocalSeguro("mierp_pos_offline_queue", []);
     cola.push({ ...payload, empresaId: empresaActual.id, fecha: new Date().toISOString() });
     localStorage.setItem("mierp_pos_offline_queue", JSON.stringify(cola));
 
@@ -976,13 +1043,13 @@ async function finalizarVentaPos() {
 function actualizarIndicadorPosOffline() {
     const badge = document.getElementById("posOfflineBadge");
     if (!badge) return;
-    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    const cola = leerJsonLocalSeguro("mierp_pos_offline_queue", []);
     badge.className = cola.length > 0 ? "pill-warning" : "pill-success";
     badge.textContent = `${navigator.onLine ? "● Online" : "● Offline"} (${cola.length} en cola offline)`;
 }
 
 async function sincronizarColaPosOffline() {
-    const cola = JSON.parse(localStorage.getItem("mierp_pos_offline_queue") || "[]");
+    const cola = leerJsonLocalSeguro("mierp_pos_offline_queue", []);
     if (cola.length === 0) {
         alert("No hay ventas pendientes en la cola offline.");
         return;
@@ -1035,7 +1102,7 @@ async function registrarNuevaEmpresa(event) {
     try {
         const bodyStr = JSON.stringify(payload);
         const resp = await fetch("/api/empresas/onboarding", {
-            method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
+            method: "POST", headers: await headersSeguroConIntegridad(bodyStr, false), body: bodyStr
         });
         const data = await resp.json().catch(() => ({}));
         if (resp.ok) {
@@ -1080,8 +1147,9 @@ async function crearProducto(event) {
 
     if (modoBackendConectado) {
         try {
+            const bodyStr = JSON.stringify(nuevo);
             const resp = await fetch("/api/inventario/productos", {
-                method: "POST", headers: headersTenant(true), body: JSON.stringify(nuevo)
+                method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
             });
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
@@ -1379,8 +1447,9 @@ async function guardarCotizacionUsd(event) {
 
     if (modoBackendConectado) {
         try {
+            const bodyStr = JSON.stringify(payload);
             const resp = await fetch("/api/finanzas/cotizaciones", {
-                method: "POST", headers: headersTenant(true), body: JSON.stringify(payload)
+                method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
             });
             const data = await resp.json().catch(() => ({}));
             if (resp.ok) {
@@ -1407,8 +1476,9 @@ async function ejecutarConciliacionBancaria() {
 
     if (modoBackendConectado) {
         try {
+            const bodyStr = JSON.stringify(lineas);
             const resp = await fetch("/api/finanzas/tesoreria/conciliar", {
-                method: "POST", headers: headersTenant(true), body: JSON.stringify(lineas)
+                method: "POST", headers: await headersSeguroConIntegridad(bodyStr), body: bodyStr
             });
             const r = await resp.json().catch(() => ({}));
             if (resp.ok) {
@@ -1587,10 +1657,11 @@ async function iniciarSesionJwt(event) {
 
     if (modoBackendConectado) {
         try {
+            const bodyStr = JSON.stringify({ email, password, codigoTotp: codigoTotp || null });
             const resp = await fetch("/api/auth/login", {
                 method: "POST",
-                headers: headersTenant(true),
-                body: JSON.stringify({ email, password, codigoTotp: codigoTotp || null })
+                headers: await headersSeguroConIntegridad(bodyStr, false),
+                body: bodyStr
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
@@ -1599,14 +1670,15 @@ async function iniciarSesionJwt(event) {
             }
             jwtToken = data.token;
             jwtEmail = data.email;
-            jwtEmpresaId = Number(data.empresaId || empresaActual.id);
+            jwtEmpresaId = Number(data.empresaId || 0);
+            jwtModulosPermitidos = Array.isArray(data.modulosPermitidos) ? data.modulosPermitidos : ["*"];
             localStorage.setItem("mierp_jwt", jwtToken);
             localStorage.setItem("mierp_email", jwtEmail);
             localStorage.setItem("mierp_jwt_empresa_id", String(jwtEmpresaId));
+            localStorage.setItem("mierp_jwt_mods", JSON.stringify(jwtModulosPermitidos));
             actualizarBadgeJwt();
-            document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">JWT HMAC-SHA256 activo para ${escapeHtml(data.email)}</span><div class="hash-code" style="margin-top:0.4rem;">Bearer ${escapeHtml(jwtToken.slice(0, 58))}...</div>`;
-            await cargarDatosOperativosDesdeBackend();
-            renderizarTablasOperativas();
+            document.getElementById("authMfaBox").innerHTML = `<span class="pill-success">JWT HMAC-SHA256 activo para ${escapeHtml(data.email)} (${escapeHtml(data.empresaNombre || "")})</span><div class="hash-code" style="margin-top:0.4rem;">Bearer ${escapeHtml(jwtToken.slice(0, 58))}...</div>`;
+            await cargarEmpresaAutenticadaYArrancar();
             return;
         } catch (_) {}
     }
@@ -1621,12 +1693,14 @@ function cerrarSesionJwt(silencioso = false) {
     jwtToken = "";
     jwtEmail = "";
     jwtEmpresaId = 0;
+    jwtModulosPermitidos = ["*"];
     localStorage.removeItem("mierp_jwt");
     localStorage.removeItem("mierp_email");
     localStorage.removeItem("mierp_jwt_empresa_id");
+    localStorage.removeItem("mierp_jwt_mods");
     actualizarBadgeJwt();
     if (!silencioso) {
-        document.getElementById("authMfaBox").innerHTML = `<span class="pill-warning">Sesión JWT cerrada.</span>`;
+        abrirModalLoginZeroTrust();
     }
 }
 

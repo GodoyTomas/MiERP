@@ -283,6 +283,21 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void sembrarTodoParaEmpresa(Empresa emp, String dominioEmail, BigDecimal netoBase, Long nroBase) {
+        // Fast-path de arranque ultrarrápido para Filess.io: si la empresa ya fue sembrada con todos los módulos v3,
+        // solo verificamos que la clave Ed25519 esté vigente y salteamos las ~40 queries idempotentes redundantes.
+        boolean yaSembradaCompleta = usuarioRepository.findByEmpresaIdAndEmail(emp.getId(), "cfo@" + dominioEmail).isPresent()
+                && !proyectoServicioRepository.findByEmpresaIdAndActivoTrueOrderByIdDesc(emp.getId()).isEmpty()
+                && selloRepository.countByEmpresaId(emp.getId()) > 0;
+        if (yaSembradaCompleta) {
+            boolean claveVigente = selloRepository.findTopByEmpresaIdOrderByIdDesc(emp.getId())
+                    .map(s -> bovedaService.getPublicKeyFingerprint().equals(s.getClavePublicaFingerprint()))
+                    .orElse(false);
+            if (!claveVigente) {
+                bovedaService.migrarSiCambioClaveMaestra(emp.getId());
+            }
+            return;
+        }
+
         // --- A. SUCURSALES (2 ejemplos) ---
         List<Sucursal> sucursales = sembrarSucursales(emp);
         Sucursal sucCentral = sucursales.get(0);

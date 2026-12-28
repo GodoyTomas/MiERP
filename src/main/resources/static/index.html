@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MiERP Enterprise | Plataforma Multi-Tenant, IA Agéntica & ARCA</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=3.2">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -575,7 +575,7 @@ CAE N°: 74519827364510</textarea>
                         <p class="text-muted">Pegá renglones del extracto bancario (`REFERENCIA;MONTO;DESCRIPCION`) para cruzar contra Tesorería.</p>
                     </div>
                     <textarea id="extractoBancoInput" rows="4">TRF-99812;420000;Cobro Distribuidora Litoral
-DEB-77410;185000;Pago Siderurgica Sur</textarea>
+DEB-77410;-185000;Pago Siderurgica Sur</textarea>
                     <div class="btn-row" style="margin-top:0.75rem;">
                         <button class="btn-primary" onclick="ejecutarConciliacionBancaria()">⚡ Conciliar Automáticamente</button>
                     </div>
@@ -1326,6 +1326,7 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
             <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('ventas@metalnea.com.ar', 'MiERP2026!')">🖥️ Vendedor POS (RBAC)</button>
             <button type="button" class="btn-outline-sm" onclick="loginDemoRapido('cfo@metalnea.com.ar', 'MiERP2026!')">📊 CFO (2da Firma)</button>
         </div>
+        <button type="button" class="btn-secondary" style="width:100%; margin-top:0.65rem;" onclick="cerrarModalLoginZeroTrust(); mostrarVista('onboarding');">🚀 Registrar Nueva Empresa (Onboarding)</button>
     </div>
 </div>
 
@@ -1337,6 +1338,6 @@ DEB-77410;185000;Pago Siderurgica Sur</textarea>
     </div>
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=3.2"></script>
 </body>
 </html>
