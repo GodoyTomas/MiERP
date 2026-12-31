@@ -37,12 +37,12 @@ public class AnaliticaEstrategicaController {
         return ResponseEntity.ok(analiticaService.construirPanel360(TenantContext.getEmpresaId()));
     }
 
-    @GetMapping("/powerbi-studio")
-    public ResponseEntity<Map<String, Object>> obtenerCuboPowerBi(
+    @GetMapping("/vision-studio")
+    public ResponseEntity<Map<String, Object>> obtenerCuboVisionStudio(
             @RequestParam(defaultValue = "TODOS") String ejercicio,
             @RequestParam(defaultValue = "TODOS") String tipoProducto,
             @RequestParam(defaultValue = "TODOS") String condicionIva) {
-        return ResponseEntity.ok(analiticaService.construirCuboPowerBi(
+        return ResponseEntity.ok(analiticaService.construirCuboVisionStudio(
                 TenantContext.getEmpresaId(), ejercicio, tipoProducto, condicionIva));
     }
 

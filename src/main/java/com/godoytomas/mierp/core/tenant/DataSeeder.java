@@ -10,6 +10,8 @@ import com.godoytomas.mierp.core.security.RolRepository;
 import com.godoytomas.mierp.core.security.SelloCriptograficoRepository;
 import com.godoytomas.mierp.core.security.Usuario;
 import com.godoytomas.mierp.core.security.UsuarioRepository;
+import com.godoytomas.mierp.modules.decision.DecisionEstrategica;
+import com.godoytomas.mierp.modules.decision.DecisionEstrategicaRepository;
 import com.godoytomas.mierp.modules.verticals.CajaPosTurno;
 import com.godoytomas.mierp.modules.verticals.CajaPosTurnoRepository;
 import com.godoytomas.mierp.modules.verticals.HojaRutaEntrega;
@@ -121,6 +123,7 @@ public class DataSeeder implements CommandLineRunner {
     private final ProyectoServicioRepository proyectoServicioRepository;
     private final CajaPosTurnoRepository cajaPosTurnoRepository;
     private final HojaRutaEntregaRepository hojaRutaEntregaRepository;
+    private final DecisionEstrategicaRepository decisionEstrategicaRepository;
 
     public DataSeeder(EmpresaRepository empresaRepository,
                       SucursalRepository sucursalRepository,
@@ -158,7 +161,8 @@ public class DataSeeder implements CommandLineRunner {
                       AprobacionProcesoCriticoRepository aprobacionProcesoRepository,
                       ProyectoServicioRepository proyectoServicioRepository,
                       CajaPosTurnoRepository cajaPosTurnoRepository,
-                      HojaRutaEntregaRepository hojaRutaEntregaRepository) {
+                      HojaRutaEntregaRepository hojaRutaEntregaRepository,
+                      DecisionEstrategicaRepository decisionEstrategicaRepository) {
         this.empresaRepository = empresaRepository;
         this.sucursalRepository = sucursalRepository;
         this.configuradorModulos = configuradorModulos;
@@ -196,6 +200,7 @@ public class DataSeeder implements CommandLineRunner {
         this.proyectoServicioRepository = proyectoServicioRepository;
         this.cajaPosTurnoRepository = cajaPosTurnoRepository;
         this.hojaRutaEntregaRepository = hojaRutaEntregaRepository;
+        this.decisionEstrategicaRepository = decisionEstrategicaRepository;
     }
 
     @Override
@@ -295,6 +300,9 @@ public class DataSeeder implements CommandLineRunner {
             if (!claveVigente) {
                 bovedaService.migrarSiCambioClaveMaestra(emp.getId());
             }
+            if (decisionEstrategicaRepository.countByEmpresaId(emp.getId()) == 0) {
+                sembrarDecisionesEstrategicas(emp, dominioEmail, netoBase);
+            }
             return;
         }
 
@@ -345,6 +353,61 @@ public class DataSeeder implements CommandLineRunner {
 
         // --- M. HUB MULTI-VERTICAL FUTURISTA (PROYECTOS/ABONOS, CAJA POS 3.0, LOGÍSTICA POD Ed25519) ---
         sembrarVerticalesFuturistas(emp, dominioEmail);
+
+        // --- N. DECISION INTELLIGENCE OS (DIARIO DE DECISIONES Ed25519) ---
+        sembrarDecisionesEstrategicas(emp, dominioEmail, netoBase);
+    }
+
+    private void sembrarDecisionesEstrategicas(Empresa emp, String dominioEmail, BigDecimal netoBase) {
+        if (decisionEstrategicaRepository.countByEmpresaId(emp.getId()) > 0) {
+            return;
+        }
+        String autor = "admin@" + dominioEmail;
+        LocalDateTime hace18Dias = LocalDateTime.now().minusDays(18).withNano(0);
+        LocalDateTime hace4Dias = LocalDateTime.now().minusDays(4).withNano(0);
+
+        BigDecimal baseVentas1 = netoBase.multiply(new BigDecimal("0.82")).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal impacto1 = netoBase.multiply(new BigDecimal("0.18")).setScale(2, RoundingMode.HALF_UP);
+        String sig1 = bovedaService.firmarEd25519(emp.getId() + "|DECISION|Indexacion Dinamica USD-MEP|PRECIOS|" + impacto1 + "|" + baseVentas1);
+
+        decisionEstrategicaRepository.save(DecisionEstrategica.builder()
+                .empresa(emp)
+                .titulo("Indexación dinámica de precios y tope 12% en Deal Advisor")
+                .categoria("PRECIOS")
+                .hipotesisContexto("Evitar erosión de márgenes frente a inflación mensual exigiendo validación automática en ventas con descuento superior al 12%.")
+                .impactoEsperadoArs(impacto1)
+                .responsable("Dirección Comercial & Finanzas")
+                .autorUsuario(autor)
+                .baselineVentas(baseVentas1)
+                .baselinePorCobrar(netoBase.multiply(new BigDecimal("0.42")).setScale(2, RoundingMode.HALF_UP))
+                .baselineDeudaProveedores(netoBase.multiply(new BigDecimal("0.35")).setScale(2, RoundingMode.HALF_UP))
+                .estado(DecisionEstrategica.EstadoDecision.EXITO_VALIDADO)
+                .impactoRealMedidoArs(impacto1.multiply(new BigDecimal("1.12")).setScale(2, RoundingMode.HALF_UP))
+                .resultadoPostMortem("Éxito validado (112.0% del objetivo). Margen bruto protegido y reducción de descuentos no autorizados.")
+                .firmaEd25519(sig1)
+                .fechaDecision(hace18Dias)
+                .fechaEvaluacion(LocalDateTime.now().minusDays(2).withNano(0))
+                .build());
+
+        BigDecimal baseVentas2 = netoBase.multiply(new BigDecimal("0.95")).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal impacto2 = netoBase.multiply(new BigDecimal("0.15")).setScale(2, RoundingMode.HALF_UP);
+        String sig2 = bovedaService.firmarEd25519(emp.getId() + "|DECISION|Pronto Pago 4% Cuentas Corrientes|CREDITO|" + impacto2 + "|" + baseVentas2);
+
+        decisionEstrategicaRepository.save(DecisionEstrategica.builder()
+                .empresa(emp)
+                .titulo("Campaña de pronto pago 4% para liberar cuentas corrientes")
+                .categoria("CREDITO")
+                .hipotesisContexto("Reducir DSO de cobranzas en 12 días ofreciendo bonificación acotada del 4% por transferencia en 48 hs y financiar stock crítico sin deuda bancaria.")
+                .impactoEsperadoArs(impacto2)
+                .responsable("ventas@" + dominioEmail)
+                .autorUsuario(autor)
+                .baselineVentas(baseVentas2)
+                .baselinePorCobrar(netoBase.multiply(new BigDecimal("0.55")).setScale(2, RoundingMode.HALF_UP))
+                .baselineDeudaProveedores(netoBase.multiply(new BigDecimal("0.38")).setScale(2, RoundingMode.HALF_UP))
+                .estado(DecisionEstrategica.EstadoDecision.EN_CURSO)
+                .firmaEd25519(sig2)
+                .fechaDecision(hace4Dias)
+                .build());
     }
 
     private void sembrarVerticalesFuturistas(Empresa emp, String dominioEmail) {
@@ -445,7 +508,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void sembrarEvolucionYOkrs(Empresa emp, BigDecimal netoBase) {
-        // Dos ejercicios completos/semestrales (2025 vs 2026) para análisis interanual (YoY) estilo Power BI
+        // Dos ejercicios completos/semestrales (2025 vs 2026) para análisis interanual (YoY) en MiERP Vision Studio
         String[] periodos = {
                 "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12",
                 "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
@@ -618,7 +681,7 @@ public class DataSeeder implements CommandLineRunner {
     private void sembrarStockYMovimientos(Empresa emp, List<Producto> productos, Deposito depCentral, Deposito depPlanta) {
         if (productos.isEmpty()) return;
 
-        // Existencias: el 2do producto y MP-006 quedan en alerta de stock bajo para ver alertas reales en Power BI / Materia Prima
+        // Existencias: el 2do producto y MP-006 quedan en alerta de stock bajo para ver alertas reales en MiERP Vision / Materia Prima
         BigDecimal[] cantidades = {
                 new BigDecimal("14.000"), new BigDecimal("2.000"), new BigDecimal("28.000"),
                 new BigDecimal("42.000"), new BigDecimal("12.000"), new BigDecimal("9.000")

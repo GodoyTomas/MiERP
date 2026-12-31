@@ -1,7 +1,5 @@
 package com.godoytomas.mierp.modules.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.godoytomas.mierp.modules.bi.BusinessIntelligenceService;
 import com.godoytomas.mierp.modules.bi.ResumenDashboardDTO;
 import com.godoytomas.mierp.modules.inventory.Producto;
@@ -13,17 +11,11 @@ import com.godoytomas.mierp.modules.purchases.Proveedor;
 import com.godoytomas.mierp.modules.purchases.ProveedorRepository;
 import com.godoytomas.mierp.modules.sales.Cliente;
 import com.godoytomas.mierp.modules.sales.ClienteRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -41,26 +33,20 @@ public class AsistenteInteligenteService {
     private final ClienteRepository clienteRepository;
     private final ProveedorRepository proveedorRepository;
     private final ComprasService comprasService;
-    private final ObjectMapper objectMapper;
-    private final String geminiApiKey;
-    private final String geminiModel;
+    private final GeminiKeyPoolService geminiPool;
 
     public AsistenteInteligenteService(BusinessIntelligenceService biService,
                                        ProductoRepository productoRepository,
                                        ClienteRepository clienteRepository,
                                        ProveedorRepository proveedorRepository,
                                        ComprasService comprasService,
-                                       ObjectMapper objectMapper,
-                                       @Value("${mierp.ai.gemini-api-key:}") String geminiApiKey,
-                                       @Value("${mierp.ai.gemini-model:gemini-flash-lite-latest}") String geminiModel) {
+                                       GeminiKeyPoolService geminiPool) {
         this.biService = biService;
         this.productoRepository = productoRepository;
         this.clienteRepository = clienteRepository;
         this.proveedorRepository = proveedorRepository;
         this.comprasService = comprasService;
-        this.objectMapper = objectMapper;
-        this.geminiApiKey = geminiApiKey;
-        this.geminiModel = geminiModel;
+        this.geminiPool = geminiPool;
     }
 
     public ConsultaAsistenteDTO.RespuestaIA procesarConsulta(Long empresaId, String pregunta) {
@@ -290,52 +276,24 @@ public class AsistenteInteligenteService {
     }
 
     private String consultarGeminiSiDisponible(ResumenDashboardDTO datos, List<Map<String, Object>> anomalias, String pregunta) {
-        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+        if (!geminiPool.tieneClavesConfiguradas()) {
             return null;
         }
-        try {
-            String prompt = "Eres el Copiloto Ejecutivo IA de MiERP para la empresa " + datos.getRazonSocialEmpresa() +
-                    ". KPIs en tiempo real: Ventas=$" + datos.getTotalVentasFacturadas() +
-                    ", Comprobantes=" + datos.getCantidadFacturasEmitidas() +
-                    ", CuentasPorCobrar=$" + datos.getCuentasPorCobrarClientes() +
-                    ", DeudaProveedores=$" + datos.getDeudaTotalProveedores() +
-                    ", StockBajo=" + datos.getAlertasProductosStockBajo() +
-                    ", Anomalias=" + anomalias.size() +
-                    ". Responde conciso en español profesional a: " + pregunta;
+        String prompt = "Eres el Copiloto Ejecutivo IA de MiERP para la empresa " + datos.getRazonSocialEmpresa() +
+                ". KPIs en tiempo real: Ventas=$" + datos.getTotalVentasFacturadas() +
+                ", Comprobantes=" + datos.getCantidadFacturasEmitidas() +
+                ", CuentasPorCobrar=$" + datos.getCuentasPorCobrarClientes() +
+                ", DeudaProveedores=$" + datos.getDeudaTotalProveedores() +
+                ", StockBajo=" + datos.getAlertasProductosStockBajo() +
+                ", Anomalias=" + anomalias.size() +
+                ". Responde conciso en español profesional a: " + pregunta;
 
-            Map<String, Object> body = Map.of(
-                    "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt))))
-            );
-            String jsonBody = objectMapper.writeValueAsString(body);
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build();
-
-            for (String modelo : List.of(geminiModel, "gemini-3-flash-preview")) {
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                                + modelo + ":generateContent"))
-                        .header("Content-Type", "application/json")
-                        .header("x-goog-api-key", geminiApiKey.trim())
-                        .timeout(Duration.ofSeconds(18))
-                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                        .build();
-
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() == 200) {
-                    JsonNode root = objectMapper.readTree(response.body());
-                    JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-                    if (!textNode.isMissingNode() && !textNode.asText().isBlank()) {
-                        return textNode.asText().trim();
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // Si la API externa no responde, cae con elegancia al motor local
-        }
-        return null;
+        GeminiKeyPoolService.GeminiCallResult res = geminiPool.generarTexto(prompt, 18);
+        return res != null ? res.texto() : null;
     }
 
     /**
-     * FUNCIÓN FUTURISTA: OCR Multimodal Real usando Gemini Vision sobre foto/escaneo de factura (PNG/JPEG/WebP).
+     * FUNCIÓN FUTURISTA: OCR Multimodal Real usando Gemini Vision (Pool Multi-Key) sobre foto/escaneo de factura.
      */
     public ConsultaAsistenteDTO.OcrFacturaResultado procesarFacturaImagenGeminiVision(String imagenBase64, String mimeType) {
         if (imagenBase64 == null || imagenBase64.isBlank()) {
@@ -346,53 +304,19 @@ public class AsistenteInteligenteService {
             throw new IllegalArgumentException("Tipo de archivo no soportado para OCR Vision: " + mime);
         }
         String cleanB64 = imagenBase64.contains(",") ? imagenBase64.substring(imagenBase64.indexOf(',') + 1) : imagenBase64;
-        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+        if (!geminiPool.tieneClavesConfiguradas()) {
             throw new IllegalStateException("Para OCR Multimodal con imagen configurá GEMINI_API_KEY en application-secret.properties.");
         }
 
-        try {
-            String prompt = "Extraé el texto literal de esta factura o comprobante fiscal argentino (razón social emisor, CUIT, tipo FACTURA A/B/C, número 0001-00000000, fecha, subtotal neto, IVA, importe total y CAE de 14 dígitos). Devolvé únicamente el texto plano estructurado en líneas claras.";
-            Map<String, Object> inlineData = Map.of("mime_type", mime, "data", cleanB64);
-            Map<String, Object> body = Map.of(
-                    "contents", List.of(Map.of(
-                            "role", "user",
-                            "parts", List.of(
-                                    Map.of("text", prompt),
-                                    Map.of("inline_data", inlineData)
-                            )
-                    ))
-            );
-            String jsonBody = objectMapper.writeValueAsString(body);
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
-
-            for (String modelo : List.of(geminiModel, "gemini-3-flash-preview")) {
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                                + modelo + ":generateContent"))
-                        .header("Content-Type", "application/json")
-                        .header("x-goog-api-key", geminiApiKey.trim())
-                        .timeout(Duration.ofSeconds(25))
-                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                        .build();
-
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() == 200) {
-                    JsonNode root = objectMapper.readTree(response.body());
-                    String textoExtraido = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-                    if (!textoExtraido.isBlank()) {
-                        OcrFacturaService ocrParser = new OcrFacturaService();
-                        ConsultaAsistenteDTO.OcrFacturaResultado res = ocrParser.extraerDatosFactura(textoExtraido);
-                        res.getObservaciones().add(0, "Procesado por Gemini Vision Multimodal (" + modelo + ").");
-                        return res;
-                    }
-                }
-            }
+        String prompt = "Extraé el texto literal de esta factura o comprobante fiscal argentino (razón social emisor, CUIT, tipo FACTURA A/B/C, número 0001-00000000, fecha, subtotal neto, IVA, importe total y CAE de 14 dígitos). Devolvé únicamente el texto plano estructurado en líneas claras.";
+        GeminiKeyPoolService.GeminiCallResult call = geminiPool.generarMultimodal(prompt, mime, cleanB64, 25);
+        if (call == null || call.texto().isBlank()) {
             throw new IllegalStateException("Gemini Vision no pudo extraer texto legible de la imagen.");
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new IllegalStateException("Error procesando imagen con Gemini Vision: " + ex.getMessage(), ex);
         }
+        OcrFacturaService ocrParser = new OcrFacturaService();
+        ConsultaAsistenteDTO.OcrFacturaResultado res = ocrParser.extraerDatosFactura(call.texto());
+        res.getObservaciones().add(0, "Procesado por Gemini Vision Multimodal (" + call.modeloUsado() + " · Key #" + call.keySlotUsado() + ").");
+        return res;
     }
 
     private Map<String, Object> crearAnomalia(String severidad, String tipo, String titulo, String detalle) {

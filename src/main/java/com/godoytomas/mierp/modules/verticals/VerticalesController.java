@@ -80,7 +80,7 @@ public class VerticalesController {
                     "Reposición Predictiva de Depósitos y Portales B2B con Token HMAC"
             );
             default -> List.of(
-                    "Power BI Studio Multi-Ejercicio & Gemelo Digital What-If",
+                    "MiERP Vision Studio Multi-Ejercicio & Gemelo Digital What-If",
                     "Bóveda Criptográfica Ed25519 + Verificador Público QR",
                     "OCR Multimodal Gemini Vision + Autopilot Workflows"
             );

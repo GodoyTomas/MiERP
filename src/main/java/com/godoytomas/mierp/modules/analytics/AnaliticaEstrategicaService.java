@@ -118,9 +118,9 @@ public class AnaliticaEstrategicaService {
     }
 
     // =========================================================================
-    // CUBO MULTIDIMENSIONAL ESTILO POWER BI (Ejercicios, Clientes, Productos, Materia Prima)
+    // CUBO MULTIDIMENSIONAL MIERP VISION STUDIO (Ejercicios, Clientes, Productos, Materia Prima)
     // =========================================================================
-    public Map<String, Object> construirCuboPowerBi(Long empresaId, String ejercicioFiltro,
+    public Map<String, Object> construirCuboVisionStudio(Long empresaId, String ejercicioFiltro,
                                                     String tipoProductoFiltro, String condicionIvaFiltro) {
         String ejNorm = (ejercicioFiltro == null || ejercicioFiltro.isBlank()) ? "TODOS" : ejercicioFiltro.trim().toUpperCase();
         String tipoNorm = (tipoProductoFiltro == null || tipoProductoFiltro.isBlank()) ? "TODOS" : tipoProductoFiltro.trim().toUpperCase();

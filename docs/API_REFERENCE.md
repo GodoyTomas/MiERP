@@ -1,6 +1,6 @@
-# Referencia Completa de API REST — MiERP Enterprise v3.2
+# Referencia Completa de API REST — MiERP Enterprise v4.4
 
-Catálogo verificado contra los **17 `@RestController`** (`84` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
+Catálogo verificado contra los **19 `@RestController`** (`103` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
 
 ---
 
@@ -78,13 +78,13 @@ Catálogo verificado contra los **17 `@RestController`** (`84` endpoints) del re
 
 ---
 
-## 5. Dashboard BI & Power BI Studio (`/api/dashboard`, `/api/analitica`)
+## 5. Dashboard BI & MiERP Vision Studio (`/api/dashboard`, `/api/analitica`)
 
 | Método | Ruta | Módulo | Descripción |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/dashboard/resumen` | `M01` | KPIs ejecutivos, alertas críticas y proyección +12% (con caché reactiva 20s). |
 | `GET` | `/api/analitica/panel-360` | `M49` | Health Score 360°, evolución OLS, Pareto ABC, Riesgo Clientes y OKRs. |
-| `GET` | `/api/analitica/powerbi-studio` | `M49` | Cubo multidimensional filtrable (`?ejercicio=2026&tipoProducto=TODOS&condicionIva=TODOS`). |
+| `GET` | `/api/analitica/vision-studio` | `M49` | Cubo multidimensional filtrable (`?ejercicio=2026&tipoProducto=TODOS&condicionIva=TODOS`). |
 | `POST` | `/api/analitica/gemelo-digital` | `M49` | Simulador What-If de precios, volumen, costos, gasto fijo e inflación. |
 | `POST` | `/api/analitica/dynamic-pricing` | `M49` | **Dynamic Pricing IA:** sugiere precios por SKU ante variación USD y margen objetivo. |
 | `POST` | `/api/analitica/evolucion/snapshot-mes` | `M49` | Captura/actualiza el snapshot real del mes en curso (`YearMonth.now()`). |
@@ -174,3 +174,40 @@ Catálogo verificado contra los **17 `@RestController`** (`84` endpoints) del re
 | `POST` | `/api/verticales/caja-pos/{id}/cerrar` | `M01` | Cierre y arqueo ciego de caja (`?arqueoDeclarado=`) con cálculo de diferencia. |
 | `GET` / `POST` | `/api/verticales/entregas` | `M01` | Hojas de ruta de distribución y despacho. |
 | `POST` | `/api/verticales/entregas/{id}/firmar-pod` | `M01` | Firma criptográfica `Ed25519` de Prueba de Entrega (`?receptorDniNombre=`). |
+
+---
+
+## 10. Decision Intelligence OS v4.0 (`/api/decisiones`)
+
+Accesible para todos los perfiles autenticados (Jefes/Directores y Empleados operativos) bajo aislamiento multi-tenant (`M01_DASHBOARD_PRINCIPAL`).
+
+| Método | Ruta | Módulo | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/decisiones/briefing` | `M01` | **Morning Pulse Dual** (`?modo=AUTO|JEFE|EMPLEADO`): devuelve impacto en `$` para jefes y cola táctica *Next Best Action* con guiones listos para empleados. |
+| `POST` | `/api/decisiones/deal-advisor` | `M01` | **Deal Advisor en Tiempo Real:** calcula margen neto post-descuento, costo financiero por plazo (4%/mes), exposición crediticia y semáforo (`APROBADO_AUTONOMO` / `CONTRAOFERTA_SUGERIDA` / `REQUIERE_JEFE_CUATRO_OJOS`). |
+| `POST` | `/api/decisiones/deal-advisor/escalar` | `M01` | Escala una negociación riesgosa directo a `AprobacionProcesoCritico` (Regla Cuatro Ojos) con recálculo server-side y `@Auditable`. |
+| `POST` | `/api/decisiones/monte-carlo` | `M01` | **Simulador Monte Carlo (500 escenarios):** distribución estocástica P10/P50/P90, probabilidad de superávit y estrés de caja, runway P10, histograma de 10 bins y plan de contingencia automático. |
+| `GET` | `/api/decisiones/diario` | `M01` | Lista el Diario Corporativo de Decisiones firmadas con `Ed25519` de la empresa. |
+| `POST` | `/api/decisiones/diario` | `M01` | Registra una nueva decisión congelando los KPIs reales del instante (`baselineVentas`, `baselinePorCobrar`, `baselineDeudaProveedores`) y firmando con `Ed25519`. |
+| `POST` | `/api/decisiones/diario/{id}/post-mortem` | `M01` | **Post-Mortem Automático:** compara KPIs actuales en MySQL contra el baseline inicial, calcula ROI real medido (`$`) y califica (`EXITO_VALIDADO`, `PARCIAL_AJUSTAR` o `DESVIO_CORREGIR`). |
+| `POST` | `/api/decisiones/boardroom` | `M01` | **Sala de Directorio Multi-Agente IA:** debate estructurado entre **CFO** (Finanzas/Riesgo), **CCO** (Comercial/Clientes) y **COO** (Operaciones/Equipo) con score de viabilidad (0–100) usando Gemini LLM o motor cuantitativo local. |
+
+---
+
+## 11. Consultor Ciencias Empresariales, Radar Proactivo, Exportador DOC/XLS/PPS & MiERP Vision Studio & Motor MQL v4.4 (`/api/consultor`)
+
+Disponible para toda empresa autenticada (PyME y Gran Empresa) con **Pool Multi-Key Gemini** (rotación round-robin + failover automático) y **Snapshot Relacional en RAM (`< 15 ms`)**.
+
+| Método | Ruta | Módulo | Descripción |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/consultor/analizar` | `M01` | Genera informes bajo 7 marcos de Ciencias Empresariales con 15 ratios reales y gráficos MiERP Vision hidratados desde MySQL. |
+| `GET` | `/api/consultor/radar-novedades` | `M01` | **Radar Proactivo:** vencimientos próximos (CAE ARCA, OCs, pagos a proveedores, F.931/IVA Digital), alertas de stock con costo de reposición y novedades operativas. |
+| `GET` | `/api/consultor/demos/{codigo}` | `M01` | **Galería de Informes y Gráficos de Prueba (`DEMO_360`, `DEMO_FINANCIERO`, `DEMO_OPERACIONES`, `DEMO_EQUIPO_PROYECTOS`):** genera en `< 20 ms` informes completos con datos reales de MySQL listos para probar, cambiar tipos de gráfico y exportar a PDF/DOC/XLS/PPS. |
+| `POST` | `/api/consultor/exportar-informe` | `M01` | **Descarga Multi-Formato (`?formato=DOC|XLS|PPS`):** genera archivos nativos descargables en **Word (`.doc`)**, **Excel Multi-Hoja (`.xls` SpreadsheetML)** o **PowerPoint (`.pps`)** integrando diagnóstico, ratios, vencimientos, stock y series BI. |
+| `GET` | `/api/consultor/datasets` | `M01` | Lista los 10 datasets vivos disponibles para graficar en el tenant actual. |
+| `GET` | `/api/consultor/pool-estado` | `M01` | Telemetría segura del Pool Multi-Key Gemini sin exponer jamás ningún valor ni prefijo de las claves. |
+| `GET` | `/api/consultor/modelo-relacional` | `M01` | Esquema estrella (10 tablas, relaciones del sistema y personalizadas, 14 plantillas MQL, catálogo de 35+ funciones y ratios). |
+| `POST` / `DELETE` | `/api/consultor/relaciones` / `/{id}` | `M01` | Crea o elimina **relaciones personalizadas** (`N:1`, `1:N`, `1:1`, `UNIDIRECCIONAL` o `BIDIRECCIONAL`) que enriquecen automáticamente las tablas y `RELATED(...)`. |
+| `POST` | `/api/consultor/manual-query` | `M01` | Constructor Manual MiERP Vision (filtros, búsqueda libre, `RELATED`, agregaciones o MQL en contexto, Top N y tabla). |
+| `POST` | `/api/consultor/matriz-pivote` | `M01` | **Visual Matrix 2D MiERP Vision:** cruza Eje Filas × Eje Columnas con agregación o medida MQL en cada celda y totales cruzados. |
+| `POST` | `/api/consultor/mql/evaluar` | `M01` | **Motor MQL Seguro (35+ funciones):** `VAR..RETURN`, `CALCULATE`, `ALL`, `FILTER`, `RELATED`, `SUMX`/`AVERAGEX`/`MINX`/`MAXX`/`COUNTX`/`RANKX`, `MEDIAN`/`PERCENTILE`/`STDEV`/`VARP`, `SWITCH`/`IF`/`AND`/`OR`/`COALESCE`, `TOTALYTD`/`PREVIOUSMONTH`/`MOM_GROWTH`/`CAGR`. |

@@ -14,9 +14,21 @@ Esta guía describe cómo operar cada área de `MiERP` desde la interfaz web (`h
 
 ## 2. Flujos Integrados por Área
 
-### 📊 Dashboard & Power BI Studio (`M01`, `M49`)
+### 🧠 Consultor Ciencias Empresariales, Radar Proactivo & MiERP Vision Studio & Motor MQL (`🧠 Consultor IA & MQL Studio` — `M01`)
+- **Pestaña 1 — Radar Proactivo + Consultor de Informes Multi-Formato:** revisá en vivo vencimientos (CAE, OCs, proveedores, impuestos ARCA F.931/IVA), alertas de stock con inversión de reposición y novedades operativas; redactá informes con **7 marcos de Ciencias Empresariales** y descargalos en **`📄 PDF`**, **`📝 Word (.doc)`**, **`📊 Excel Multi-Hoja (.xls)`** o **`📽️ PowerPoint (.pps)`**.
+- **Pestaña 2 — Laboratorio Manual MiERP Vision & Fórmulas MQL:** creá **relaciones personalizadas unidireccionales o bidireccionales** entre cualquier par de tablas, armá gráficos manuales y **Matrices Dinámicas 2D (Filas × Columnas)** en `< 15 ms`, y escribí medidas avanzadas con **35+ funciones MQL** (`VAR..RETURN`, `CALCULATE + ALL`, `FILTER`, `RELATED`, `SUMX`/`RANKX`, `MEDIAN`/`STDEV`, `TOTALYTD`, `PREVIOUSMONTH`, `MOM_GROWTH`, `CAGR`).
+
+### 🧭 Decision Intelligence OS (`🧭 Decision OS (Jefes & Equipo)` — `M01`)
+Diseñado para impactar el día a día tanto de **directores/jefes** como de **empleados operativos**:
+- **Morning Pulse Dual:** alterná entre **👔 Modo Jefe** (decisiones ordenadas por `$` en juego: Cuatro Ojos retenidos, liquidez recuperable, riesgo de quiebre de stock) y **⚡ Modo Empleado** (cola táctica *Next Best Action*: a quién cobrar primero con guión cordial listo para copiar a WhatsApp, qué SKU de mayor margen impulsar hoy y qué OC/OP/ruta desbloquear).
+- **Deal Advisor en Tiempo Real:** antes de cerrar una venta con descuento o plazo en cuenta corriente, el vendedor valida el margen neto real (descontando el 4% mensual de costo financiero) y el límite de crédito del cliente. Si da **Verde**, cierra autónomamente; si da **Amarillo**, recibe la contraoferta exacta; si da **Rojo**, escala a **Cuatro Ojos** en 1 clic.
+- **Simulador Monte Carlo (500 Escenarios):** ajustá horizonte (3–18 meses), volatilidad de ventas, shock inflación/USD y morosidad para visualizar en SVG la distribución de 500 futuros posibles, percentil pesimista P10 (VaR), Runway y plan de contingencia automático.
+- **Sala de Directorio Multi-Agente IA:** planteá cualquier dilema estratégico y recibí el debate estructurado entre **CFO**, **CCO** y **COO** anclado a tus números reales en MySQL, con puntaje de viabilidad ponderado y próximos pasos.
+- **Diario de Decisiones `Ed25519` & Post-Mortem ROI:** registrá cada decisión con su hipótesis y meta en `$`; el sistema sella el baseline actual con `Ed25519` y te permite ejecutar el **Post-Mortem** automático semanas después para medir el impacto real alcanzado.
+
+### 📊 Dashboard & MiERP Vision Studio (`M01`, `M49`)
 - **Dashboard Central:** muestra facturación neta (descontando Notas de Crédito y excluyendo presupuestos), proyección a 30 días, cuentas por cobrar, deuda a proveedores y alertas de stock crítico.
-- **Power BI Studio & Evolución 360°:**
+- **MiERP Vision Studio & Evolución 360°:**
   - **Slicers dinámicos:** filtrá por *Ejercicio Fiscal (2025/2026)*, *Categoría de Artículo* y *Condición IVA*.
   - **5 páginas analíticas:** Ejercicios & P&L YoY, Clientes, Productos, Materia Prima/BOM y Salud 360° (Radar de 5 dimensiones, regresión OLS a 3 meses, Gemelo Digital What-If, Pareto ABC, Scoring de Riesgo y OKRs).
   - **⚡ Dynamic Pricing IA:** simulá una suba proyectada del USD/costos y un margen objetivo; el motor detecta SKUs con riesgo de pérdida o erosión y permite aplicar el precio sugerido en 1 clic.

@@ -94,6 +94,24 @@ public class JwtTenantFilter extends OncePerRequestFilter {
                     } catch (NumberFormatException ignored) {}
                 }
 
+                // Validar Modo Búnker directamente contra el empresaId del JWT (impide bypass omitiendo X-Empresa-Id)
+                String method = request.getMethod();
+                boolean esEscritura = "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)
+                        || "PATCH".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method);
+                if (esEscritura && empIdClaim != null
+                        && !path.startsWith("/api/boveda/modo-bunker")
+                        && !path.equals("/api/auth/login")
+                        && threatMonitorService.estaEnModoBunker(empIdClaim)) {
+                    threatMonitorService.registrarAtaqueConexion(empIdClaim, "BUNKER_MODE_JWT_WRITE_BLOCKED",
+                            extraerIpConfiable(request),
+                            "Escritura bloqueada por Modo Búnker (verificación JWT) en " + method + " " + path);
+                    response.setStatus(423);
+                    response.setContentType("application/json; charset=UTF-8");
+                    response.getWriter().write("{\"status\":423,\"error\":\"MODO_BUNKER_ACTIVO\",\"message\":\"MODO BÚNKER ACTIVO: Todas las modificaciones están congeladas por emergencia de seguridad.\"}");
+                    response.getWriter().flush();
+                    return;
+                }
+
                 establecerContextoDesdeClaims(claims);
             }
 

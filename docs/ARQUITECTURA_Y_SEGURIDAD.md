@@ -88,6 +88,6 @@ sequenceDiagram
 4. **Cachés en memoria sin overhead transaccional:**
    - `ValidadorModuloAspect`: TTL 60s por tenant.
    - `BusinessIntelligenceService` (Dashboard): TTL 20s con invalidación automática por eventos (`< 1 ms` en cache hit).
-   - `AnaliticaEstrategicaService` (Panel 360° y Power BI Studio): TTL 30s por `(empresaId, ejercicio, tipoProducto, condicionIva)` (`~16 ms` en cache hit).
+   - `AnaliticaEstrategicaService` (Panel 360° y MiERP Vision Studio): TTL 30s por `(empresaId, ejercicio, tipoProducto, condicionIva)` (`~16 ms` en cache hit).
 5. **Fast-Path de `DataSeeder`:** en arranques sucesivos con la BD ya sembrada y clave `Ed25519` vigente, omite las ~40 consultas idempotentes de siembra.
 6. **Lazy Loading por pestaña + Cache-Busting en Frontend:** cada vista consulta al backend solo al abrirse; `index.html` versiona `app.js?v=3.2` y `styles.css?v=3.2`.

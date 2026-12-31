@@ -22,6 +22,7 @@ public class AuditoriaService {
     public static final String GENESIS_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 
     private final ConcurrentHashMap<Long, Object> tenantChainLocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, String> ultimoHashCache = new ConcurrentHashMap<>();
     private final RegistroAuditoriaRepository auditoriaRepository;
     private final EmpresaRepository empresaRepository;
 
@@ -37,18 +38,17 @@ public class AuditoriaService {
         if (empresaId == null) {
             return null;
         }
-        // Serializar escrituras encadenadas SHA-256 por tenant para evitar race conditions
+        // Serializar escrituras encadenadas SHA-256 por tenant (con caché de último hash y proxy getReferenceById sin SELECT extra)
         Object lock = tenantChainLocks.computeIfAbsent(empresaId, k -> new Object());
         synchronized (lock) {
-            Empresa empresa = empresaRepository.findById(empresaId).orElse(null);
-            if (empresa == null) {
-                return null;
+            String hashAnterior = ultimoHashCache.get(empresaId);
+            if (hashAnterior == null) {
+                hashAnterior = auditoriaRepository.findTopByEmpresaIdOrderByIdDesc(empresaId)
+                        .map(RegistroAuditoria::getHashActual)
+                        .orElse(GENESIS_HASH);
             }
 
-            String hashAnterior = auditoriaRepository.findTopByEmpresaIdOrderByIdDesc(empresaId)
-                    .map(RegistroAuditoria::getHashActual)
-                    .orElse(GENESIS_HASH);
-
+            Empresa empresaRef = empresaRepository.getReferenceById(empresaId);
             LocalDateTime fecha = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
             String usuarioNorm = (usuario != null && !usuario.isBlank()) ? usuario : "SISTEMA";
             String detalleNorm = detalle != null ? (detalle.length() > 490 ? detalle.substring(0, 490) : detalle) : "";
@@ -56,7 +56,7 @@ public class AuditoriaService {
             String hashActual = calcularSha256(empresaId, usuarioNorm, modulo, accion, entidadAfectada, entidadId, detalleNorm, fecha, hashAnterior);
 
             RegistroAuditoria registro = RegistroAuditoria.builder()
-                    .empresa(empresa)
+                    .empresa(empresaRef)
                     .usuario(usuarioNorm)
                     .modulo(modulo)
                     .accion(accion)
@@ -69,7 +69,9 @@ public class AuditoriaService {
                     .fechaHora(fecha)
                     .build();
 
-            return auditoriaRepository.save(registro);
+            RegistroAuditoria guardado = auditoriaRepository.save(registro);
+            ultimoHashCache.put(empresaId, hashActual);
+            return guardado;
         }
     }
 

@@ -1,4 +1,4 @@
-# 🏢 MiERP Enterprise v3.2 — Plataforma ERP Multi-Tenant Zero-Trust, Power BI Studio, IA Agéntica & Verticales 2027
+# 🏢 MiERP Enterprise v4.4 — Plataforma ERP Multi-Tenant Zero-Trust, Decision OS, MiERP Vision Studio & MQL + Informes Multi-Formato
 
 ![Java](https://img.shields.io/badge/Java-17%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
@@ -7,7 +7,7 @@
 ![AI](https://img.shields.io/badge/IA-Gemini%20Vision%20%2B%20Ag%C3%A9ntica-8b5cf6?style=for-the-badge)
 ![License](https://img.shields.io/badge/Licencia-Todos%20los%20Derechos%20Reservados-red?style=for-the-badge)
 
-**MiERP Enterprise** es una plataforma **ERP Multi-Tenant** construida en **Java 17 + Spring Boot 3.2.5 + MySQL** (sin dependencias criptográficas ni de frontend externas) que combina **operación contable/fiscal argentina (ARCA)**, **seguridad criptográfica Zero-Trust (`Ed25519` + `Merkle Root` + `JWT/RBAC` + `WAF`)**, **Power BI Studio multidimensional**, **Copiloto IA con Gemini Vision Multimodal** y un **Hub Multi-Vertical 2027** adaptable a cada industria.
+**MiERP Enterprise** es una plataforma **ERP Multi-Tenant** construida en **Java 17 + Spring Boot 3.2.5 + MySQL** (sin dependencias criptográficas ni de frontend externas) que combina **operación contable/fiscal argentina (ARCA)**, **seguridad criptográfica Zero-Trust (`Ed25519` + `Merkle Root` + `JWT/RBAC` + `WAF`)**, **MiERP Vision Studio multidimensional**, **Copiloto IA con Gemini Vision Multimodal** y un **Hub Multi-Vertical 2027** adaptable a cada industria.
 
 ---
 
@@ -15,12 +15,14 @@
 
 | Pilar | Qué incluye |
 | :--- | :--- |
+| **🧠 Consultor Ciencias Empresariales & MiERP Vision Studio & Motor MQL (v4.4)** | **Consultor Senior PhD/MBA** con **Radar Proactivo de Vencimientos (CAE, OCs, Proveedores, ARCA F.931/IVA), Stock Crítico y Novedades**, **7 marcos de Ciencias Empresariales** (Diagnóstico 360°, Financiero DuPont/Liquidez/DSO/DPO, FODA+Porter+BCG, Comercial Pareto, Operaciones/Break-Even, RRHH Productividad y Board Memo) y **descarga directa de informes en `PDF`, Word (`.doc`), Excel Multi-Hoja (`.xls`) y PowerPoint (`.pps`)**. Incluye **Laboratorio Manual MiERP Vision + Motor MQL de 35+ funciones** (`VAR..RETURN`, `CALCULATE`, `ALL`, `FILTER`, `RELATED`, `SUMX`/`RANKX`, `SWITCH`, `MEDIAN`/`STDEV`, `TOTALYTD`, `PREVIOUSMONTH`, `MOM_GROWTH`, `CAGR`), **Relaciones Personalizadas `N:1`/`1:N`/Bidireccionales**, **Matriz Dinámica 2D** y caché RAM (`< 15 ms`). |
+| **🧭 Decision Intelligence OS (v4.0)** | Motor de toma de decisiones para **Jefes y Empleados**: **Morning Pulse Dual** (top decisiones en `$` para directores + cola táctica *Next Best Action* con guiones de cobranza/venta para operadores), **Deal Advisor en Tiempo Real** (margen neto post-descuento + costo financiero por plazo + escalamiento en 1 clic a Cuatro Ojos), **Simulador Monte Carlo (500 escenarios)** con P10/P50/P90 y plan de contingencia, **Sala de Directorio Multi-Agente IA (CFO vs. CCO vs. COO)** y **Diario de Decisiones `Ed25519`** con Post-Mortem ROI automático. |
 | **🔐 Seguridad Zero-Trust v3** | Autenticación JWT HMAC-SHA256 obligatoria, RBAC real por módulo (`@RequiereModulo` + `Rol.modulosPermitidos`), 2FA TOTP (RFC 6238), Device Binding (anti-session hijacking), **Bóveda Criptográfica `Ed25519` HKDF + Rolling Merkle Root**, **Verificador Público QR sin login**, Regla **Cuatro Ojos** con 2da credencial real, **Modo Búnker** (lockdown `423`), WAF normalizado (URL/Unicode), Anti-MITM (Web Crypto SHA-256), Anti-Replay Nonce y Anti-SSRF IPv4/IPv6. |
-| **📊 Power BI Studio & Evolución 360°** | Análisis multidimensional con slicers interactivos por **Ejercicios (YoY 2025/2026)**, **Clientes**, **Productos** y **Materia Prima/BOM**; Radar de Salud 360°, regresión lineal OLS a 3 meses, Pareto ABC, Scoring de Riesgo de Clientes, OKRs, Gemelo Digital "What-If" y **Dynamic Pricing IA anti-inflación**. |
+| **📊 MiERP Vision Studio & Evolución 360°** | Análisis multidimensional con slicers interactivos por **Ejercicios (YoY 2025/2026)**, **Clientes**, **Productos** y **Materia Prima/BOM**; Radar de Salud 360°, regresión lineal OLS a 3 meses, Pareto ABC, Scoring de Riesgo de Clientes, OKRs, Gemelo Digital "What-If" y **Dynamic Pricing IA anti-inflación**. |
 | **🤖 IA Agéntica & Gemini Vision** | Copiloto ejecutivo conectado a datos reales del ERP (Gemini LLM con fallback local determinístico), **OCR Multimodal de fotos/escaneos de facturas** con Gemini Vision, Simulador de Cash-Flow 30/60/90 días y Radar de Anomalías. |
 | **🚀 Hub Multi-Vertical 2027** | Onboarding inteligente por **`VerticalEmpresa`** (`COMERCIO_RETAIL`, `INDUSTRIA_MANUFACTURA`, `SERVICIOS_AGENCIA`, `DISTRIBUCION_LOGISTICA`, `AGRO_BIOINDUSTRIA`, `CONSTRUCCION_OBRAS`, `SALUD_FARMACIA`, `HOLDING_MULTIEMPRESA`) y **`PlanComercial`**. Incluye Proyectos & Abonos Recurrentes, Apertura y Arqueo Ciego de Caja POS 3.0, Explosión MRP Real con descuento automático de BOM, y Hojas de Ruta con **Prueba de Entrega (PoD) firmada `Ed25519`**. |
 | **⚖️ Operación ERP Argentina** | Facturación electrónica ARCA con CAE y QR RG 4892, Notas de Crédito con reversión contable y reposición de stock, Libro IVA Ventas Digital CSV, Contabilidad Partida Doble automática, Bimoneda ARS/USD (BNA/MEP/CCL), Conciliación Bancaria estricta por signo y monto, RRHH con asistencias/extras/SAC/F.931, Autopilot Workflows ejecutables, Outbox Transaccional y Portales B2B con token HMAC. |
-| **⚡ Optimizado para Cloud DB (`pool=2`)** | `@EntityGraph` sin N+1, caché reactiva en Dashboard y Power BI Studio (`< 16 ms` en hits), webhooks HTTP fuera de `@Transactional`, compresión GZIP y fast-path de arranque en `DataSeeder`. |
+| **⚡ Optimizado para Cloud DB (`pool=2`)** | `@EntityGraph` sin N+1, caché reactiva en Dashboard y MiERP Vision Studio (`< 16 ms` en hits), webhooks HTTP fuera de `@Transactional`, compresión GZIP y fast-path de arranque en `DataSeeder`. |
 
 ---
 
@@ -28,11 +30,11 @@
 
 ```mermaid
 flowchart TB
-    UI["Frontend SPA (index.html + app.js)<br/>Web Crypto SHA-256 · Nonce · SVG Power BI · POS Offline"] --> WAF["SecurityShieldFilter<br/>WAF · Rate Limit · Anti-MITM · Anti-Replay · Modo Búnker"]
+    UI["Frontend SPA (index.html + app.js)<br/>Web Crypto SHA-256 · Nonce · SVG MiERP Vision · POS Offline"] --> WAF["SecurityShieldFilter<br/>WAF · Rate Limit · Anti-MITM · Anti-Replay · Modo Búnker"]
     WAF --> JWT["JwtTenantFilter<br/>JWT HS256 · Device Binding · Tenant Isolation"]
     JWT --> AOP["ValidadorModuloAspect (Spring AOP)<br/>@RequiereModulo + RBAC Rol.modulosPermitidos"]
-    AOP --> CTRL["17 @RestController (84 Endpoints REST)"]
-    CTRL --> MODS["11 Módulos de Negocio + Event Bus<br/>Sales · Purchases · Inventory · Finance · HR · Mfg · BI · Analytics · AI · Automation · Verticals"]
+    AOP --> CTRL["19 @RestController (103 Endpoints REST)"]
+    CTRL --> MODS["12 Módulos de Negocio + Event Bus<br/>Decision OS · Sales · Purchases · Inventory · Finance · HR · Mfg · BI · Analytics · AI · Automation · Verticals"]
     MODS --> VAULT["Bóveda Criptográfica Zero-Trust<br/>Ed25519 HKDF · Merkle Root · Auditoría SHA-256 · Cuatro Ojos"]
     MODS --> DB[("MySQL 8.0 Cloud (HikariCP pool=2)")]
     VAULT --> DB
@@ -62,8 +64,10 @@ DB_PASS=tu_password
 JWT_SECRET=tu-clave-hmac-sha256-super-segura-minimo-32-bytes
 VAULT_ED25519_SECRET=tu-semilla-dedicada-ed25519-independiente-del-jwt
 
-# Copiloto IA & Gemini Vision Multimodal (opcional; si se omite usa motor local)
-GEMINI_API_KEY=tu_api_key_gemini
+# Copiloto IA, Consultor MiERP Vision & Gemini Vision (Pool Multi-Key con rotación y failover automático)
+GEMINI_API_KEY=tu_api_key_gemini_1
+GEMINI_API_KEY_2=tu_api_key_gemini_2
+GEMINI_API_KEY_3=tu_api_key_gemini_3
 ```
 
 ### 2. Compilar y ejecutar
@@ -86,7 +90,7 @@ En el primer arranque, `DataSeeder` inicializa dos empresas completas con regist
 
 | Empresa (Tenant) | Vertical / Plan | Módulos | Usuario | Rol RBAC | Uso sugerido |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **Industrias Metalúrgicas del NEA S.A.** (`CUIT 30-68991234-9`) | `INDUSTRIA_MANUFACTURA` · `ENTERPRISE_AI` | 65 | `admin@metalnea.com.ar` | `ADMIN` | Acceso completo (Power BI, IA, MRP, Bóveda, Búnker) |
+| **Industrias Metalúrgicas del NEA S.A.** (`CUIT 30-68991234-9`) | `INDUSTRIA_MANUFACTURA` · `ENTERPRISE_AI` | 65 | `admin@metalnea.com.ar` | `ADMIN` | Acceso completo (MiERP Vision, IA, MRP, Bóveda, Búnker) |
 | **Industrias Metalúrgicas del NEA S.A.** | `INDUSTRIA_MANUFACTURA` | 65 | `ventas@metalnea.com.ar` | `VENDEDOR_POS` | Probar bloqueo RBAC (`403` en Contabilidad/Búnker) |
 | **Industrias Metalúrgicas del NEA S.A.** | `INDUSTRIA_MANUFACTURA` | 65 | `cfo@metalnea.com.ar` | `CONTADOR` | 2da Firma real en Regla **Cuatro Ojos** |
 | **Comercial Posadas S.R.L.** (`CUIT 30-71548921-4`) | `COMERCIO_RETAIL` · `PRO` | 36 | `admin@posadastech.com.ar` | `ADMIN` | Operación PyME Retail (POS, Stock, Compras, USD, Bancos) |
@@ -102,12 +106,12 @@ En el primer arranque, `DataSeeder` inicializa dos empresas completas con regist
 La documentación técnica completa del proyecto está organizada en la carpeta [`docs/`](./docs):
 
 1. **[Arquitectura y Seguridad Zero-Trust (`docs/ARQUITECTURA_Y_SEGURIDAD.md`)](./docs/ARQUITECTURA_Y_SEGURIDAD.md):** diseño multi-tenant, AOP + RBAC, criptografía `Ed25519` HKDF, Rolling Merkle Root, cadena de auditoría, WAF, Anti-MITM, Anti-Replay, Cuatro Ojos, Modo Búnker y tuning de rendimiento para Filess.io.
-2. **[Referencia Completa de API REST (`docs/API_REFERENCE.md`)](./docs/API_REFERENCE.md):** catálogo verificado de los **17 controladores y 84 endpoints**, cabeceras de seguridad, códigos de error estándar y módulos requeridos.
-3. **[Guía Funcional de Módulos y Verticales 2027 (`docs/GUIA_MODULOS_Y_VERTICALES.md`)](./docs/GUIA_MODULOS_Y_VERTICALES.md):** mapa completo de módulos operativos, flujos de negocio integrados por eventos, Power BI Studio, Copiloto IA / Gemini Vision, Dynamic Pricing, MRP Real y Hub Multi-Vertical.
+2. **[Referencia Completa de API REST (`docs/API_REFERENCE.md`)](./docs/API_REFERENCE.md):** catálogo verificado de los **19 controladores y 103 endpoints**, cabeceras de seguridad, códigos de error estándar y módulos requeridos.
+3. **[Guía Funcional de Módulos y Verticales 2027 (`docs/GUIA_MODULOS_Y_VERTICALES.md`)](./docs/GUIA_MODULOS_Y_VERTICALES.md):** mapa completo de módulos operativos, flujos de negocio integrados por eventos, MiERP Vision Studio, Copiloto IA / Gemini Vision, Dynamic Pricing, MRP Real y Hub Multi-Vertical.
 
 ---
 
-## 📁 Estructura del Proyecto (`124` archivos Java)
+## 📁 Estructura del Proyecto (`134` archivos Java)
 
 ```text
 MiERP/
@@ -122,7 +126,7 @@ MiERP/
 │   │   └── tenant/                      # Multi-tenant, VerticalEmpresa, ConfiguradorModulos, AOP, DataSeeder
 │   ├── modules/
 │   │   ├── ai/                          # Copiloto IA (Gemini + local), OCR Texto & Gemini Vision, Cash-Flow
-│   │   ├── analytics/                   # Power BI Studio, Salud 360°, OLS, Pareto ABC, OKRs, Dynamic Pricing
+│   │   ├── analytics/                   # MiERP Vision Studio, Salud 360°, OLS, Pareto ABC, OKRs, Dynamic Pricing
 │   │   ├── automation/                  # Autopilot Workflows, Webhooks HMAC, Outbox Transaccional, E-Commerce
 │   │   ├── bi/                          # Dashboard ejecutivo con caché reactiva
 │   │   ├── finance/                     # Partida doble automática, Bimoneda USD, Conciliación Bancaria estricta

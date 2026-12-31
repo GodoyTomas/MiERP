@@ -70,6 +70,8 @@ const CATALOGO_66_MODULOS = [
 
 const COMMAND_ACTIONS = [
     { titulo: "📊 Ir a Dashboard & BI", tag: "M01", fn: () => mostrarVista("dashboard") },
+    { titulo: "🧭 Decision OS (Morning Pulse, Deal Advisor, Monte Carlo & Directorio IA)", tag: "v4.0", fn: () => mostrarVista("decisiones") },
+    { titulo: "🧠 Consultor Ciencias Empresariales & MiERP Vision Studio (MQL)", tag: "v4.4", fn: () => mostrarVista("consultor") },
     { titulo: "🧠 Evolución 360°, Predicción OLS, Pareto ABC & Gemelo Digital", tag: "M49", fn: () => mostrarVista("analitica") },
     { titulo: "🖥️ Abrir POS Táctil Offline-First", tag: "M10", fn: () => mostrarVista("pos") },
     { titulo: "🤖 Copiloto IA Agéntica, OCR & Cash-Flow", tag: "M52", fn: () => mostrarVista("ia") },
@@ -82,7 +84,7 @@ const COMMAND_ACTIONS = [
     { titulo: "⚡ Workflows No-Code, Webhooks & Portales", tag: "M53", fn: () => mostrarVista("automatizacion") },
     { titulo: "🛡️ Seguridad JWT, 2FA TOTP & Ledger SHA-256", tag: "M58", fn: () => mostrarVista("seguridad") },
     { titulo: "🚀 Hub Verticales 2027 (Proyectos, Caja POS 3.0 & Logística PoD)", tag: "2027", fn: () => mostrarVista("verticales") },
-    { titulo: "⚡ Dynamic Pricing IA Anti-Inflación", tag: "M49", fn: () => { mostrarVista("analitica"); cambiarPaginaPowerBi("salud360"); } },
+    { titulo: "⚡ Dynamic Pricing IA Anti-Inflación", tag: "M49", fn: () => { mostrarVista("analitica"); cambiarPaginaVision("salud360"); } },
     { titulo: "🧩 Ver Matriz de Módulos", tag: "CORE", fn: () => mostrarVista("catalogo") },
     { titulo: "🚀 Alta de Nueva Empresa (Onboarding)", tag: "M02", fn: () => mostrarVista("onboarding") },
     { titulo: "📥 Descargar Libro IVA Ventas Digital (CSV)", tag: "M31", fn: () => descargarCsvEndpoint("/api/ventas/libro-iva-digital", "libro-iva-ventas-arca.csv") },
@@ -111,7 +113,9 @@ let cotizacionUsdVenta = 1160;
 
 const TITULOS_VISTAS = {
     dashboard: ["Panel Central & Business Intelligence", "Indicadores ejecutivos en tiempo real, radar IA y proyecciones"],
-    analitica: ["Inteligencia Ejecutiva, Power BI Studio & Dynamic Pricing IA", "Análisis multidimensional, predicción OLS, Pareto ABC, Dynamic Pricing y Gemelo Digital"],
+    decisiones: ["Decision Intelligence OS (Jefes & Equipo)", "Morning Pulse Dual, Deal Advisor en Tiempo Real, Monte Carlo 500 escenarios, Directorio IA y Diario Ed25519"],
+    consultor: ["Consultor Ciencias Empresariales & MiERP Vision Studio", "Radar de vencimientos/stock, informes descargables (PDF/DOC/XLS/PPS), laboratorio manual y motor de fórmulas MQL"],
+    analitica: ["MiERP Vision 360°, Cubo Multidimensional & Dynamic Pricing IA", "Análisis multidimensional, predicción OLS, Pareto ABC, Dynamic Pricing y Gemelo Digital"],
     verticales: ["Hub Multi-Vertical Futurista 2027", "Proyectos & Abonos (Servicios), Caja POS 3.0 (Retail) y Hojas de Ruta PoD Ed25519 (Logística)"],
     onboarding: ["Onboarding Inteligente Multi-Vertical", "Autoconfiguración dinámica según vertical de negocio, plan comercial y perfil fiscal"],
     catalogo: ["Matriz de los 66 Submódulos", "Control de acceso en tiempo real mediante @RequiereModulo (Spring AOP)"],
@@ -142,7 +146,16 @@ let proveedoresLista = [];
 let empleadosLista = [];
 let formulasBomLista = [];
 let analiticaPanel360 = null;
-let cuboPowerBi = null;
+let cuboVision = null;
+let decisionBriefingActual = null;
+let decisionModoActual = "AUTO";
+let decisionDiarioLista = [];
+let ultimoDealPayload = null;
+let consultorResultadoActual = null;
+let mqlModeloRelacional = null;
+let manualBiResultadoActual = null;
+let consultorRadarActual = null;
+let mqlMedidasGuardadas = [];
 let modoBunkerActual = false;
 let posCarrito = [];
 let vistasCargadas = new Set();
@@ -217,7 +230,16 @@ function limpiarEstadoOperativoEnMemoria() {
     empleadosLista = [];
     formulasBomLista = [];
     analiticaPanel360 = null;
-    cuboPowerBi = null;
+    cuboVision = null;
+    decisionBriefingActual = null;
+    decisionModoActual = "AUTO";
+    decisionDiarioLista = [];
+    ultimoDealPayload = null;
+    consultorResultadoActual = null;
+    mqlModeloRelacional = null;
+    manualBiResultadoActual = null;
+    consultorRadarActual = null;
+    mqlMedidasGuardadas = [];
     posCarrito = [];
     vistasCargadas.clear();
 }
@@ -291,6 +313,86 @@ function registrarDelegacionEventosSeguros() {
         const dpBtn = ev.target.closest("[data-dp-prod-id]");
         if (dpBtn) {
             aplicarPrecioIa(Number(dpBtn.getAttribute("data-dp-prod-id")), Number(dpBtn.getAttribute("data-dp-precio")));
+            return;
+        }
+        const decNavBtn = ev.target.closest("[data-dec-nav]");
+        if (decNavBtn) {
+            const dest = decNavBtn.getAttribute("data-dec-nav");
+            if (dest === "boveda") { mostrarVista("seguridad"); }
+            else if (dest) { mostrarVista(dest); }
+            return;
+        }
+        const decCopyBtn = ev.target.closest("[data-dec-copy-idx]");
+        if (decCopyBtn) {
+            copiarGuionBriefing(Number(decCopyBtn.getAttribute("data-dec-copy-idx")), decCopyBtn);
+            return;
+        }
+        const decPmBtn = ev.target.closest("[data-dec-postmortem]");
+        if (decPmBtn) {
+            evaluarPostMortemDecision(Number(decPmBtn.getAttribute("data-dec-postmortem")));
+            return;
+        }
+        const decPresetBtn = ev.target.closest("[data-dec-preset]");
+        if (decPresetBtn) {
+            const inp = document.getElementById("boardroomDilemaInput");
+            if (inp) {
+                inp.value = decPresetBtn.getAttribute("data-dec-preset") || "";
+                debatirSalaDirectorio();
+            }
+            return;
+        }
+        const consPresetBtn = ev.target.closest("[data-cons-preset]");
+        if (consPresetBtn) {
+            const inp = document.getElementById("consultorPreguntaInput");
+            const selTipo = document.getElementById("consultorTipoInforme");
+            const tipo = consPresetBtn.getAttribute("data-cons-tipo");
+            if (selTipo && tipo) selTipo.value = tipo;
+            if (inp) {
+                inp.value = consPresetBtn.getAttribute("data-cons-preset") || "";
+                consultarConsultorEmpresarial();
+            }
+            return;
+        }
+        const consTypeBtn = ev.target.closest("[data-cons-chart-idx]");
+        if (consTypeBtn) {
+            const idx = Number(consTypeBtn.getAttribute("data-cons-chart-idx"));
+            const tipo = consTypeBtn.getAttribute("data-cons-chart-type");
+            cambiarTipoGraficoConsultor(idx, tipo);
+            return;
+        }
+        const consSvgBtn = ev.target.closest("[data-cons-export-idx]");
+        if (consSvgBtn) {
+            descargarSvgGraficoConsultor(Number(consSvgBtn.getAttribute("data-cons-export-idx")));
+            return;
+        }
+        const daxTplBtn = ev.target.closest("[data-mql-tpl-idx]");
+        if (daxTplBtn) {
+            aplicarPlantillaMql(Number(daxTplBtn.getAttribute("data-mql-tpl-idx")));
+            return;
+        }
+        const manTypeBtn = ev.target.closest("[data-manual-chart-type]");
+        if (manTypeBtn) {
+            cambiarTipoGraficoManual(manTypeBtn.getAttribute("data-manual-chart-type"));
+            return;
+        }
+        const manSvgBtn = ev.target.closest("[data-manual-export-svg]");
+        if (manSvgBtn) {
+            descargarSvgManualBi();
+            return;
+        }
+        const delRelBtn = ev.target.closest("[data-del-rel-id]");
+        if (delRelBtn) {
+            eliminarRelacionPersonalizadaBi(delRelBtn.getAttribute("data-del-rel-id"));
+            return;
+        }
+        const demoInfBtn = ev.target.closest("[data-cons-demo]");
+        if (demoInfBtn) {
+            cargarInformeDemoConsultor(demoInfBtn.getAttribute("data-cons-demo"));
+            return;
+        }
+        const demoManBtn = ev.target.closest("[data-manual-demo]");
+        if (demoManBtn) {
+            ejecutarDemoManualVision(demoManBtn.getAttribute("data-manual-demo"));
         }
     });
 
@@ -699,6 +801,10 @@ async function cargarDatosParaVista(vista, forzar = false) {
                 }
             } catch (_) {}
         }
+    } else if (vista === "decisiones") {
+        await cargarVistaDecisiones(forzar);
+    } else if (vista === "consultor") {
+        await cargarVistaConsultor(forzar);
     } else if (vista === "verticales") {
         await cargarVistaVerticales();
     } else if (vista === "automatizacion") {
@@ -707,7 +813,7 @@ async function cargarDatosParaVista(vista, forzar = false) {
         }
     } else if (vista === "analitica") {
         if (tieneModulo("M49_INDICADORES_KPI")) {
-            await recargarCuboPowerBi();
+            await recargarCuboVision();
         }
     } else if (vista === "seguridad") {
         if (tieneModulo("M58_AUDITORIA_SISTEMA")) {
@@ -2014,7 +2120,7 @@ async function aprobarCalidadProduccion(ordenId, planificado) {
 }
 
 // =========================================================================
-// POWER BI STUDIO MULTIDIMENSIONAL (Slicers, Ejercicios, Clientes, Productos, Materia Prima)
+// MIERP VISION STUDIO MULTIDIMENSIONAL (Slicers, Ejercicios, Clientes, Productos, Materia Prima)
 // =========================================================================
 // Tooltips seguros anti-XSS usando textContent (sin innerHTML ni onmousemove inline)
 function mostrarTooltipPbiSeguro(evt, plainText) {
@@ -2032,7 +2138,7 @@ function ocultarTooltipPbi() {
     if (tip) tip.style.display = "none";
 }
 
-function cambiarPaginaPowerBi(pagina) {
+function cambiarPaginaVision(pagina) {
     document.querySelectorAll(".pbi-page").forEach(p => p.classList.remove("active"));
     const target = document.getElementById(`pbi-page-${pagina}`);
     if (target) target.classList.add("active");
@@ -2041,34 +2147,34 @@ function cambiarPaginaPowerBi(pagina) {
     if (btn) btn.classList.add("active");
 }
 
-function limpiarSlicersPowerBi() {
+function limpiarSlicersVision() {
     document.getElementById("pbiSlicerEjercicio").value = "TODOS";
     document.getElementById("pbiSlicerTipoProd").value = "TODOS";
     document.getElementById("pbiSlicerIva").value = "TODOS";
-    recargarCuboPowerBi();
+    recargarCuboVision();
 }
 
-async function recargarCuboPowerBi() {
+async function recargarCuboVision() {
     if (!modoBackendConectado || !empresaActual) return;
     const ej = document.getElementById("pbiSlicerEjercicio")?.value || "2026";
     const tp = document.getElementById("pbiSlicerTipoProd")?.value || "TODOS";
     const iva = document.getElementById("pbiSlicerIva")?.value || "TODOS";
 
     try {
-        const url = `/api/analitica/powerbi-studio?ejercicio=${encodeURIComponent(ej)}&tipoProducto=${encodeURIComponent(tp)}&condicionIva=${encodeURIComponent(iva)}`;
+        const url = `/api/analitica/vision-studio?ejercicio=${encodeURIComponent(ej)}&tipoProducto=${encodeURIComponent(tp)}&condicionIva=${encodeURIComponent(iva)}`;
         const r = await fetch(url, { headers: headersTenant() });
         if (!r.ok) return;
-        cuboPowerBi = await r.json();
-        analiticaPanel360 = cuboPowerBi.panel360;
-        renderizarCuboPowerBi();
+        cuboVision = await r.json();
+        analiticaPanel360 = cuboVision.panel360;
+        renderizarCuboVision();
         renderizarPanelAnalitica360();
     } catch (_) {}
 }
 
-function renderizarCuboPowerBi() {
-    if (!cuboPowerBi) return;
+function renderizarCuboVision() {
+    if (!cuboVision) return;
     const fmt = n => "$" + Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
-    const k = cuboPowerBi.kpisEjecutivos || {};
+    const k = cuboVision.kpisEjecutivos || {};
 
     // KPI Strip
     document.getElementById("pbiKpiFact").textContent = fmt(k.facturacionEjercicio);
@@ -2084,7 +2190,7 @@ function renderizarCuboPowerBi() {
     document.getElementById("pbiKpiTop3").textContent = `Top 3 clientes: ${k.concentracionTop3ClientesPct ?? 0}%`;
 
     // Página 1: Ejercicios & P&L
-    const ej = cuboPowerBi.porEjercicios || {};
+    const ej = cuboVision.porEjercicios || {};
     renderizarPbiComboMensual(ej.mensual || []);
     renderizarPbiYoY(ej.anual || []);
 
@@ -2097,7 +2203,7 @@ function renderizarCuboPowerBi() {
     ).join("") || `<tr><td colspan="5" class="text-muted">Sin trimestres para el filtro.</td></tr>`;
 
     // Página 2: Clientes
-    const cli = cuboPowerBi.porClientes || {};
+    const cli = cuboVision.porClientes || {};
     renderizarHorizontalBarsSvg("pbiClientesBarSvg", (cli.ranking || []).map(c => ({
         label: c.nombre, val: Number(c.totalFacturado || 0), color: c.tier === "RIESGO_ALTO" ? "#ef4444" : (c.tier === "VIP" ? "#f59e0b" : "#3b82f6"),
         tip: `${c.nombre}\nFacturado: ${fmt(c.totalFacturado)} (${c.participacionPct}%)\nCta.Cte.: ${fmt(c.saldoCtaCte)} (${c.utilizacionCreditoPct}% uso)`
@@ -2119,7 +2225,7 @@ function renderizarCuboPowerBi() {
     }).join("") || `<tr><td colspan="8" class="text-muted">Sin clientes para este filtro.</td></tr>`;
 
     // Página 3: Productos
-    const pr = cuboPowerBi.porProductos || {};
+    const pr = cuboVision.porProductos || {};
     renderizarDonutSvg("pbiInvDonutSvg", pr.composicionInventario || [], ["#38bdf8", "#a855f7", "#10b981", "#f59e0b"]);
     renderizarHorizontalBarsSvg("pbiProductosMargenSvg", (pr.detalle || []).map(p => ({
         label: p.nombre, val: Number(p.margenBrutoPct || 0), color: Number(p.margenBrutoPct) >= 35 ? "#10b981" : (Number(p.margenBrutoPct) >= 20 ? "#38bdf8" : "#f59e0b"),
@@ -2138,7 +2244,7 @@ function renderizarCuboPowerBi() {
     </tr>`).join("") || `<tr><td colspan="8" class="text-muted">Sin productos para este filtro.</td></tr>`;
 
     // Página 4: Materia Prima, Insumos & BOM
-    const mp = cuboPowerBi.porMateriaPrima || {};
+    const mp = cuboVision.porMateriaPrima || {};
     document.getElementById("mpKpiCapital").textContent = fmt(mp.totalCapital);
     document.getElementById("mpKpiCriticos").textContent = String(mp.criticas ?? 0);
     document.getElementById("mpKpiImpactoUsd").textContent = "+" + fmt(mp.impactoUsd15Total);
@@ -3130,4 +3236,1459 @@ async function firmarPodEntrega(entregaId) {
     if (!resp.ok) { alert(d.message || "Error firmando PoD"); return; }
     alert(`✍️ Prueba de Entrega (PoD) firmada criptográficamente con Ed25519!\nFirma: ${String(d.firmaPodEd25519 || "").slice(0, 32)}…`);
     await cargarVistaVerticales();
+}
+
+
+// =========================================================================
+// DECISION INTELLIGENCE OS (v4.0 — JEFES & EMPLEADOS)
+// =========================================================================
+function fmtArsDecision(val) {
+    return "$" + Number(val || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+}
+
+async function cargarVistaDecisiones(forzar = false) {
+    if (!modoBackendConectado || !empresaActual) return;
+    const headers = headersTenant();
+    try {
+        const promesas = [
+            fetch(`/api/decisiones/briefing?modo=${encodeURIComponent(decisionModoActual || "AUTO")}`, { headers }),
+            fetch("/api/decisiones/diario", { headers }),
+            fetch("/api/decisiones/monte-carlo", {
+                method: "POST",
+                headers: await headersSeguroConIntegridad(JSON.stringify({ horizonteMeses: 6, volatilidadVentasPct: 18, shockInflacionDolarPct: 15, moraCobranzaPct: 12 })),
+                body: JSON.stringify({ horizonteMeses: 6, volatilidadVentasPct: 18, shockInflacionDolarPct: 15, moraCobranzaPct: 12 })
+            })
+        ];
+        if (tieneModulo("M08_CLIENTES_CTA_CTE") || tieneModulo("M06_VENTAS")) {
+            promesas.push(fetch("/api/ventas/clientes", { headers }));
+        } else {
+            promesas.push(Promise.resolve({ ok: false }));
+        }
+        if (tieneModulo("M18_INVENTARIO_STOCK")) {
+            promesas.push(fetch("/api/inventario/productos", { headers }));
+        } else {
+            promesas.push(Promise.resolve({ ok: false }));
+        }
+
+        const [rBrief, rDiario, rMc, rCli, rProd] = await Promise.all(promesas);
+
+        if (rBrief.ok) {
+            decisionBriefingActual = await rBrief.json();
+            decisionModoActual = decisionBriefingActual.modoActivo || "JEFE";
+            renderizarBriefingDecision();
+        }
+        if (rDiario.ok) {
+            decisionDiarioLista = await rDiario.json();
+            renderizarDiarioDecisiones();
+        }
+        if (rMc.ok) {
+            renderizarMonteCarlo(await rMc.json());
+        }
+        if (rCli.ok) {
+            const clientes = await rCli.json();
+            const selCli = document.getElementById("dealClienteId");
+            if (selCli) {
+                selCli.innerHTML = `<option value="">Consumidor / Prospecto sin cta. cte.</option>` + clientes.map(c =>
+                    `<option value="${c.id}">${escapeHtml(c.razonSocialNombre)} (Saldo: ${fmtArsDecision(c.saldoCuentaCorriente)})</option>`
+                ).join("");
+                if (clientes.length > 0) selCli.value = String(clientes[0].id);
+            }
+        }
+        if (rProd.ok) {
+            const prods = await rProd.json();
+            productosLista = prods;
+            const selProd = document.getElementById("dealProductoId");
+            if (selProd) {
+                selProd.innerHTML = prods.map(p =>
+                    `<option value="${p.id}">${escapeHtml(p.nombre)} (${escapeHtml(p.sku)}) — ${fmtArsDecision(p.precioVentaBase)}</option>`
+                ).join("") || `<option value="">Cotización manual</option>`;
+            }
+        }
+    } catch (_) {}
+}
+
+function cambiarModoBriefingDecision(modo) {
+    decisionModoActual = modo;
+    renderizarBriefingDecision();
+}
+
+function renderizarBriefingDecision() {
+    if (!decisionBriefingActual) return;
+    const b = decisionBriefingActual;
+    const modo = decisionModoActual === "EMPLEADO" ? "EMPLEADO" : "JEFE";
+
+    const btnJ = document.getElementById("btnModoJefe");
+    const btnE = document.getElementById("btnModoEmpleado");
+    if (btnJ) btnJ.classList.toggle("active", modo === "JEFE");
+    if (btnE) btnE.classList.toggle("active", modo === "EMPLEADO");
+
+    const kSalud = document.getElementById("decKpiSalud");
+    const kUser = document.getElementById("decKpiUsuario");
+    const kImp = document.getElementById("decKpiImpacto");
+    const kCuatro = document.getElementById("decKpiCuatroOjos");
+    const kDiario = document.getElementById("decKpiDiario");
+
+    if (kSalud) kSalud.textContent = `${b.saludEjecutivaScore || 0} / 100`;
+    if (kUser) kUser.textContent = `${b.usuarioActual || ""} (${b.esPerfilJefe ? "Director/Admin" : "Operador"})`;
+    if (kImp) kImp.textContent = fmtArsDecision(b.impactoTotalEnJuegoArs);
+    if (kCuatro) kCuatro.textContent = String(b.procesosCuatroOjosPendientes || 0);
+    if (kDiario) kDiario.textContent = String(b.decisionesActivasDiario || 0);
+
+    const lista = modo === "JEFE" ? (b.vistaJefe || []) : (b.vistaEmpleado || []);
+    const cont = document.getElementById("decBriefingLista");
+    if (!cont) return;
+
+    if (lista.length === 0) {
+        cont.innerHTML = `<div class="text-muted">Sin pendientes críticos detectados para este perfil hoy.</div>`;
+        return;
+    }
+
+    cont.innerHTML = lista.map((item, idx) => {
+        const urgClass = item.urgencia === "ALTA" ? "pill-danger" : "pill-warning";
+        const impactoHtml = Number(item.impactoArs || 0) > 0
+            ? `<span class="text-success" style="font-weight:700; font-size:0.84rem;">Impacto: ${fmtArsDecision(item.impactoArs)}</span>`
+            : "";
+        const guionHtml = item.guionListo
+            ? `<div class="decision-script-box">💬 <strong>Guión sugerido:</strong> ${escapeHtml(item.guionListo)}</div>`
+            : "";
+        const copyBtn = item.guionListo
+            ? `<button type="button" class="btn-outline-sm" style="width:auto; padding:0.25rem 0.6rem;" data-dec-copy-idx="${idx}">📋 Copiar Guión</button>`
+            : "";
+        return `<div class="decision-action-card urg-${escapeHtml(item.urgencia || "MEDIA")}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                <span class="${urgClass}">${escapeHtml(item.urgencia)} · ${escapeHtml(item.categoria)}</span>
+                ${impactoHtml}
+            </div>
+            <strong style="font-size:0.93rem;">${escapeHtml(item.titulo)}</strong>
+            <p class="text-muted" style="font-size:0.82rem; margin:0;">${escapeHtml(item.detalle)}</p>
+            ${guionHtml}
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:auto; padding-top:0.35rem;">
+                <button type="button" class="btn-primary" style="padding:0.32rem 0.7rem; font-size:0.78rem;" data-dec-nav="${escapeHtml(item.vistaDestino || "dashboard")}">⚡ ${escapeHtml(item.ctaLabel || "Ir al módulo")}</button>
+                ${copyBtn}
+            </div>
+        </div>`;
+    }).join("");
+}
+
+function copiarGuionBriefing(idx, btnEl) {
+    if (!decisionBriefingActual) return;
+    const lista = decisionModoActual === "EMPLEADO"
+        ? (decisionBriefingActual.vistaEmpleado || [])
+        : (decisionBriefingActual.vistaJefe || []);
+    const item = lista[idx];
+    if (!item || !item.guionListo) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(item.guionListo).then(() => {
+            const prev = btnEl.textContent;
+            btnEl.textContent = "✅ Copiado";
+            setTimeout(() => { btnEl.textContent = prev; }, 1600);
+        }).catch(() => {});
+    }
+}
+
+async function evaluarDealAdvisor(event) {
+    if (event) event.preventDefault();
+    const cliVal = document.getElementById("dealClienteId")?.value;
+    const prodVal = document.getElementById("dealProductoId")?.value;
+    const payload = {
+        clienteId: cliVal ? Number(cliVal) : null,
+        productoId: prodVal ? Number(prodVal) : null,
+        cantidad: Number(document.getElementById("dealCantidad")?.value || 1),
+        descuentoSolicitadoPct: Number(document.getElementById("dealDescuento")?.value || 0),
+        plazoDias: Number(document.getElementById("dealPlazo")?.value || 0)
+    };
+    ultimoDealPayload = payload;
+
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/decisiones/deal-advisor", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    const box = document.getElementById("dealResultadoBox");
+    const btnEsc = document.getElementById("btnEscalarDeal");
+    if (!resp.ok) {
+        if (box) box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error evaluando operación")}</span>`;
+        return;
+    }
+
+    if (btnEsc) {
+        btnEsc.style.display = d.puedeCerrarAutonomo ? "none" : "inline-flex";
+    }
+    const pillClass = d.colorSemaforo === "VERDE" ? "pill-success" : (d.colorSemaforo === "AMARILLO" ? "pill-warning" : "pill-danger");
+    if (box) {
+        box.innerHTML = `<div class="deal-semaforo ${escapeHtml(d.colorSemaforo || "AMARILLO")}">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+                <span class="${pillClass}">${escapeHtml(d.veredicto)}</span>
+                <strong>Total Final: ${fmtArsDecision(d.montoFinalArs)}</strong>
+            </div>
+            <p style="font-size:0.84rem; margin-bottom:0.65rem;">${escapeHtml(d.resumenEjecutivo)}</p>
+            <div class="mc-kpi-strip">
+                <div class="mc-kpi-mini"><span>Margen Neto Real</span><strong class="${Number(d.margenNetoPostNegociacionPct) >= 15 ? "text-success" : "text-warning"}">${escapeHtml(d.margenNetoPostNegociacionPct)}%</strong></div>
+                <div class="mc-kpi-mini"><span>Utilidad Neta</span><strong>${fmtArsDecision(d.utilidadNetaRealArs)}</strong></div>
+                <div class="mc-kpi-mini"><span>Costo Plazo (${escapeHtml(d.plazoDias)}d)</span><strong class="text-warning">${fmtArsDecision(d.costoFinancieroPlazoArs)}</strong></div>
+                <div class="mc-kpi-mini"><span>Desc. Máx. Sano</span><strong class="text-accent">${escapeHtml(d.descuentoMaximoSaludablePct)}%</strong></div>
+                <div class="mc-kpi-mini"><span>Uso Crédito</span><strong>${escapeHtml(d.usoCreditoPostVentaPct)}%</strong></div>
+            </div>
+            <div class="decision-script-box">💡 <strong>Contraoferta recomendada:</strong> ${escapeHtml(d.contraofertaComercial)}</div>
+        </div>`;
+    }
+}
+
+async function escalarDealCuatroOjos() {
+    if (!ultimoDealPayload) return;
+    const bodyStr = JSON.stringify(ultimoDealPayload);
+    const resp = await fetch("/api/decisiones/deal-advisor/escalar", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "No se pudo escalar la operación a Cuatro Ojos.");
+        return;
+    }
+    alert(`📤 ${d.mensaje}\nPodés revisarla y firmarla con el 2do oficial en Seguridad -> Cuatro Ojos.`);
+    vistasCargadas.delete("seguridad");
+    await cargarVistaDecisiones(true);
+}
+
+async function ejecutarSimuladorMonteCarlo(event) {
+    if (event) event.preventDefault();
+    const payload = {
+        horizonteMeses: Number(document.getElementById("mcHorizonte")?.value || 6),
+        volatilidadVentasPct: Number(document.getElementById("mcVolatilidad")?.value || 18),
+        shockInflacionDolarPct: Number(document.getElementById("mcShock")?.value || 15),
+        moraCobranzaPct: Number(document.getElementById("mcMora")?.value || 12),
+        escenarios: 500
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/decisiones/monte-carlo", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) return;
+    renderizarMonteCarlo(d);
+}
+
+function renderizarMonteCarlo(mc) {
+    const box = document.getElementById("mcResultadoBox");
+    if (!box || !mc) return;
+
+    const bins = Array.isArray(mc.histogramaBins) ? mc.histogramaBins : [];
+    const maxCnt = Math.max(1, ...bins.map(b => Number(b.cantidad || 0)));
+    const w = 440, h = 115, padX = 10, padY = 12;
+    const barW = bins.length > 0 ? Math.floor((w - padX * 2) / bins.length) - 4 : 30;
+
+    const rects = bins.map((b, i) => {
+        const bh = Math.max(4, Math.round((Number(b.cantidad || 0) / maxCnt) * (h - padY * 2)));
+        const x = padX + i * (barW + 4);
+        const y = h - padY - bh;
+        const fill = b.esNegativo ? "#ef4444" : "#38bdf8";
+        const tip = `Caja final: ${fmtArsDecision(b.desdeArs)} a ${fmtArsDecision(b.hastaArs)} | ${b.cantidad} escenarios (${b.porcentaje}%)`;
+        return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="${fill}" fill-opacity="0.85" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></rect>`;
+    }).join("");
+
+    const riesgoPill = mc.nivelRiesgo === "ALTO" ? "pill-danger" : (mc.nivelRiesgo === "MODERADO" ? "pill-warning" : "pill-success");
+    const planHtml = (mc.planContingencia || []).map(p => `<li style="margin-bottom:0.25rem;">${escapeHtml(p)}</li>`).join("");
+
+    box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.65rem;">
+            <span class="${riesgoPill}">Riesgo de Caja: ${escapeHtml(mc.nivelRiesgo)}</span>
+            <small class="text-muted">${escapeHtml(mc.escenariosSimulados)} futuros · ${escapeHtml(mc.horizonteMeses)} meses</small>
+        </div>
+        <div class="mc-kpi-strip">
+            <div class="mc-kpi-mini"><span>Prob. Superávit</span><strong class="text-success">${escapeHtml(mc.probabilidadSuperavitPct)}%</strong></div>
+            <div class="mc-kpi-mini"><span>Estrés Caja (&lt;0)</span><strong class="${Number(mc.probabilidadEstresCajaPct) > 20 ? "text-warning" : "text-accent"}">${escapeHtml(mc.probabilidadEstresCajaPct)}%</strong></div>
+            <div class="mc-kpi-mini"><span>P10 Pesimista</span><strong>${fmtArsDecision(mc.p10PesimistaArs)}</strong></div>
+            <div class="mc-kpi-mini"><span>P50 Mediana</span><strong class="text-accent">${fmtArsDecision(mc.p50MedianaArs)}</strong></div>
+            <div class="mc-kpi-mini"><span>Runway P10</span><strong>${escapeHtml(mc.runwayMesesP10)} m</strong></div>
+        </div>
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:115px; background:rgba(15,23,42,0.55); border-radius:8px; margin-bottom:0.65rem;">
+            ${rects}
+        </svg>
+        <ul style="padding-left:1.15rem; font-size:0.79rem; color:var(--text-muted); margin:0;">${planHtml}</ul>
+    `;
+}
+
+async function debatirSalaDirectorio(event) {
+    if (event) event.preventDefault();
+    const input = document.getElementById("boardroomDilemaInput");
+    const dilema = input ? input.value.trim() : "";
+    if (dilema.length < 5) return;
+
+    const box = document.getElementById("boardroomResultadoBox");
+    if (box) box.innerHTML = `<div class="text-accent" style="font-size:0.86rem;">🎙️ Convocando CFO, CCO y COO con los KPIs reales de ${escapeHtml(empresaActual?.razonSocial || "la empresa")}...</div>`;
+
+    const bodyStr = JSON.stringify({ dilema });
+    const resp = await fetch("/api/decisiones/boardroom", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        if (box) box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error convocando directorio")}</span>`;
+        return;
+    }
+    renderizarBoardroom(d);
+}
+
+function renderizarBoardroom(d) {
+    const box = document.getElementById("boardroomResultadoBox");
+    if (!box || !d) return;
+
+    const badgePostura = p => {
+        if (p === "APOYA") return `<span class="pill-success">APOYA</span>`;
+        if (p === "OPONE") return `<span class="pill-danger">OPONE</span>`;
+        return `<span class="pill-warning">CAUTELA</span>`;
+    };
+    const ejecutivos = [d.cfo, d.cco, d.coo].filter(Boolean);
+    const cardsHtml = ejecutivos.map(ex => `
+        <div class="exec-card">
+            <div class="exec-card-head">
+                <strong style="font-size:0.85rem;">${escapeHtml(ex.rol)}</strong>
+                ${badgePostura(ex.postura)}
+            </div>
+            <p class="text-muted" style="font-size:0.81rem; margin:0;">${escapeHtml(ex.argumento)}</p>
+        </div>
+    `).join("");
+
+    const pasosHtml = (d.proximosPasos || []).map(p => `<li>${escapeHtml(p)}</li>`).join("");
+    const score = Number(d.scoreViabilidad || 0);
+    const scoreColor = score >= 75 ? "var(--success)" : (score >= 55 ? "var(--warning)" : "var(--danger)");
+
+    box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+            <div>
+                <span class="badge-version">${escapeHtml(d.veredicto || "CONSENSO")}</span>
+                <small class="text-muted" style="margin-left:0.45rem;">Motor: ${escapeHtml(d.modoMotor || "AI")}</small>
+            </div>
+            <div style="font-weight:700; color:${scoreColor};">Viabilidad Ponderada: ${score} / 100</div>
+        </div>
+        <div style="background:rgba(56,189,248,0.08); border:1px solid var(--border-color); border-radius:8px; padding:0.75rem 0.9rem; font-size:0.85rem;">
+            <strong>Síntesis Ejecutiva:</strong> ${escapeHtml(d.sintesis)}
+        </div>
+        <div class="boardroom-grid">${cardsHtml}</div>
+        <div style="margin-top:0.8rem;">
+            <strong style="font-size:0.8rem; color:var(--accent);">📌 Próximos pasos sugeridos:</strong>
+            <ul style="padding-left:1.2rem; font-size:0.81rem; color:var(--text-muted); margin-top:0.25rem;">${pasosHtml}</ul>
+        </div>
+    `;
+}
+
+async function registrarDecisionEstrategica(event) {
+    event.preventDefault();
+    const payload = {
+        titulo: document.getElementById("decTitulo").value.trim(),
+        categoria: document.getElementById("decCategoria").value,
+        impactoEsperadoArs: Number(document.getElementById("decImpacto").value || 0),
+        responsable: document.getElementById("decResponsable").value.trim(),
+        hipotesisContexto: document.getElementById("decHipotesis").value.trim()
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/decisiones/diario", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "Error registrando decisión estratégica.");
+        return;
+    }
+    event.target.reset();
+    await cargarVistaDecisiones(true);
+}
+
+async function evaluarPostMortemDecision(decisionId) {
+    const resp = await fetch(`/api/decisiones/diario/${decisionId}/post-mortem`, {
+        method: "POST",
+        headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "No se pudo evaluar el Post-Mortem.");
+        return;
+    }
+    await cargarVistaDecisiones(true);
+}
+
+function renderizarDiarioDecisiones() {
+    const tbody = document.getElementById("tablaDiarioDecisiones");
+    if (!tbody) return;
+    if (!Array.isArray(decisionDiarioLista) || decisionDiarioLista.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-muted">Sin decisiones estratégicas registradas todavía.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = decisionDiarioLista.map(d => {
+        const estPill = d.estado === "EXITO_VALIDADO"
+            ? "pill-success"
+            : (d.estado === "DESVIO_CORREGIR" ? "pill-danger" : (d.estado === "PARCIAL_AJUSTAR" ? "pill-warning" : "badge-version"));
+        const fecha = String(d.fechaDecision || "").replace("T", " ").slice(0, 16);
+        const roiTxt = d.impactoRealMedidoArs != null
+            ? `<br><strong class="${Number(d.impactoRealMedidoArs) >= 0 ? "text-success" : "text-warning"}">Real: ${fmtArsDecision(d.impactoRealMedidoArs)}</strong>`
+            : `<br><small class="text-muted">Sin evaluar aún</small>`;
+        const pmTxt = d.resultadoPostMortem
+            ? `<br><small class="text-accent">${escapeHtml(d.resultadoPostMortem)}</small>`
+            : "";
+
+        return `<tr>
+            <td><small>${escapeHtml(fecha)}<br><span class="text-muted">${escapeHtml(d.autorUsuario)}</span></small></td>
+            <td>
+                <strong>${escapeHtml(d.titulo)}</strong> <span class="badge-version">${escapeHtml(d.categoria)}</span><br>
+                <small class="text-muted">${escapeHtml(d.hipotesisContexto)}</small>${pmTxt}
+            </td>
+            <td>Meta: <strong>${fmtArsDecision(d.impactoEsperadoArs)}</strong>${roiTxt}</td>
+            <td>
+                <span class="${estPill}">${escapeHtml(d.estado)}</span><br>
+                <code class="hash-code" title="Firma Ed25519">${escapeHtml(String(d.firmaEd25519 || "").slice(0, 16))}… ✓</code>
+            </td>
+            <td>
+                <button type="button" class="btn-outline-sm" style="width:auto; padding:0.25rem 0.6rem;" data-dec-postmortem="${d.id}">📊 Post-Mortem</button>
+            </td>
+        </tr>`;
+    }).join("");
+}
+
+
+// =========================================================================
+// CONSULTOR EJECUTIVO IA & GENERADOR DE GRÁFICOS MIERP VISION (v4.1)
+// =========================================================================
+function fmtValorPbiConsultor(val, formato) {
+    const num = Number(val || 0);
+    if (formato === "PORCENTAJE") return num.toFixed(1) + "%";
+    if (formato === "UNIDADES") return num.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " u";
+    if (Math.abs(num) >= 1_000_000) return "$" + (num / 1_000_000).toFixed(2) + "M";
+    if (Math.abs(num) >= 1_000) return "$" + (num / 1_000).toFixed(0) + "k";
+    return "$" + num.toLocaleString("es-AR", { maximumFractionDigits: 0 });
+}
+
+function fmtValorFullConsultor(val, formato) {
+    const num = Number(val || 0);
+    if (formato === "PORCENTAJE") return num.toFixed(1) + "%";
+    if (formato === "UNIDADES") return num.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " u";
+    return "$" + num.toLocaleString("es-AR", { maximumFractionDigits: 0 });
+}
+
+async function cargarVistaConsultor(forzar = false) {
+    if (!modoBackendConectado || !empresaActual) return;
+    const headers = headersTenant();
+    try {
+        const [rPool, rDs, rMod, rRad] = await Promise.all([
+            fetch("/api/consultor/pool-estado", { headers }),
+            fetch("/api/consultor/datasets", { headers }),
+            fetch(`/api/consultor/modelo-relacional?refrescar=${forzar ? "true" : "false"}`, { headers }),
+            fetch("/api/consultor/radar-novedades", { headers })
+        ]);
+        if (rPool.ok) actualizarBadgePoolConsultor(await rPool.json());
+        if (rRad.ok) {
+            consultorRadarActual = await rRad.json();
+            renderizarRadarNovedadesConsultor();
+        }
+        if (rDs.ok) {
+            const dsList = await rDs.json();
+            const bar = document.getElementById("consultorDatasetsBar");
+            if (bar) {
+                bar.innerHTML = `<small class="text-muted">Registros vivos para graficar:</small>` + dsList.map(ds =>
+                    `<button type="button" class="cons-dataset-chip" data-cons-preset="Analizá y generame un gráfico MiERP Vision detallado de ${escapeHtml(ds.titulo)}">${escapeHtml(ds.titulo)} (${ds.registros})</button>`
+                ).join("");
+            }
+        }
+        if (rMod.ok) {
+            mqlModeloRelacional = await rMod.json();
+            renderizarModeloRelacionalMql();
+        }
+        if (forzar || !consultorResultadoActual) {
+            await cargarInformeDemoConsultor("DEMO_360");
+        }
+    } catch (_) {}
+}
+
+function cambiarTabConsultor(tab) {
+    const esDax = tab === "MQL";
+    const pIa = document.getElementById("panelConsultorIa");
+    const pDax = document.getElementById("panelConsultorMql");
+    const bIa = document.getElementById("btnTabConsultorIa");
+    const bDax = document.getElementById("btnTabConsultorMql");
+    if (pIa) pIa.style.display = esDax ? "none" : "block";
+    if (pDax) pDax.style.display = esDax ? "block" : "none";
+    if (bIa) bIa.classList.toggle("active", !esDax);
+    if (bDax) bDax.classList.toggle("active", esDax);
+    if (esDax && mqlModeloRelacional && !manualBiResultadoActual) {
+        ejecutarConstructorManualBi();
+    }
+}
+
+async function refrescarModeloConsultor() {
+    consultorResultadoActual = null;
+    manualBiResultadoActual = null;
+    await cargarVistaConsultor(true);
+}
+
+function actualizarBadgePoolConsultor(pool) {
+    const el = document.getElementById("consultorPoolBadge");
+    if (!el || !pool) return;
+    const total = Number(pool.totalKeysConfiguradas || 0);
+    const activas = Number(pool.keysActivas || 0);
+    const failoverTxt = pool.failoverHabilitado ? "Failover Auto" : "Clave Única";
+    el.textContent = `🔑 Pool Gemini: ${activas}/${total} keys activas · ${failoverTxt} · .gitignore ✓`;
+}
+
+async function consultarConsultorEmpresarial(event) {
+    if (event) event.preventDefault();
+    const inp = document.getElementById("consultorPreguntaInput");
+    const pregunta = inp ? inp.value.trim() : "";
+    const tipoInforme = document.getElementById("consultorTipoInforme")?.value || "DIAGNOSTICO_INTEGRAL";
+    const maxGraficos = Number(document.getElementById("consultorMaxGraficos")?.value || 3);
+
+    const grid = document.getElementById("consultorGraficosGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="card"><span class="text-accent">✨ Elaborando informe de Ciencias Empresariales y generando gráficos MiERP Vision con el Pool Multi-Key de Gemini...</span></div>`;
+    }
+
+    const bodyStr = JSON.stringify({ pregunta, tipoInforme, incluirGraficos: true, maxGraficos });
+    try {
+        const resp = await fetch("/api/consultor/analizar", {
+            method: "POST",
+            headers: await headersSeguroConIntegridad(bodyStr),
+            body: bodyStr
+        });
+        const d = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            if (grid) grid.innerHTML = `<div class="card"><span class="pill-danger">${escapeHtml(d.message || "Error consultando al Consultor IA")}</span></div>`;
+            return;
+        }
+        consultorResultadoActual = d;
+        if (d.poolEstado) actualizarBadgePoolConsultor(d.poolEstado);
+        renderizarConsultorResultado();
+    } catch (_) {
+        if (grid) grid.innerHTML = `<div class="card"><span class="pill-danger">Error de red al conectar con el Consultor IA.</span></div>`;
+    }
+}
+
+function renderizarConsultorResultado() {
+    const d = consultorResultadoActual;
+    if (!d) return;
+
+    const cardDiag = document.getElementById("consultorDiagnosticoCard");
+    if (cardDiag) cardDiag.style.display = "block";
+
+    const titInf = document.getElementById("consultorTituloInforme");
+    if (titInf) titInf.textContent = "📋 " + (d.tituloInforme || "Diagnóstico Ejecutivo de Situación");
+
+    const sem = d.semaforoSituacion || "ATENCION";
+    const semEl = document.getElementById("consultorSemaforoPill");
+    if (semEl) {
+        semEl.textContent = sem;
+        semEl.className = sem === "SALUDABLE" ? "pill-success" : (sem === "CRITICO" ? "pill-danger" : "pill-warning");
+    }
+    const ptsEl = document.getElementById("consultorPuntajeBadge");
+    if (ptsEl) ptsEl.textContent = `${d.puntajeSituacion || 0} / 100`;
+
+    const metaEl = document.getElementById("consultorMotorMeta");
+    if (metaEl) metaEl.textContent = `Motor: ${d.modoMotor || "IA"} · Modelo: ${d.modeloUsado || "-"} · Slot: ${d.keySlotUsado || "-"}`;
+
+    const kpiStrip = document.getElementById("consultorKpiStrip");
+    if (kpiStrip && Array.isArray(d.kpisResumen)) {
+        kpiStrip.innerHTML = d.kpisResumen.map(k => `
+            <div class="kpi-card">
+                <span class="kpi-label">${escapeHtml(k.titulo)}</span>
+                <h3 class="text-${escapeHtml(k.color || "accent")}">${escapeHtml(k.valor)}</h3>
+                <small class="kpi-sub">${escapeHtml(k.subtitulo)}</small>
+            </div>
+        `).join("");
+    }
+
+    const txtDiag = document.getElementById("consultorTextoDiagnostico");
+    if (txtDiag) txtDiag.textContent = d.diagnosticoEjecutivo || "";
+
+    const secGrid = document.getElementById("consultorSeccionesGrid");
+    if (secGrid) {
+        const secs = Array.isArray(d.seccionesInforme) ? d.seccionesInforme : [];
+        secGrid.innerHTML = secs.map(s => `
+            <div class="decision-action-card">
+                <strong style="font-size:0.86rem; color:var(--accent);">${escapeHtml(s.titulo)}</strong>
+                <p class="text-muted" style="font-size:0.81rem; margin:0;">${escapeHtml(s.contenido)}</p>
+            </div>
+        `).join("");
+    }
+
+    const hallList = document.getElementById("consultorHallazgosList");
+    if (hallList) {
+        hallList.innerHTML = (d.hallazgosClave || []).map(h => `<li style="margin-bottom:0.35rem;">${escapeHtml(h)}</li>`).join("");
+    }
+
+    const planBox = document.getElementById("consultorPlanAccionBox");
+    if (planBox) {
+        planBox.innerHTML = (d.planAccion || []).map(p => {
+            const pCls = p.prioridad === "ALTA" ? "pill-danger" : "pill-warning";
+            return `<div class="cons-plan-item">
+                <span class="${pCls}">${escapeHtml(p.prioridad)} · ${escapeHtml(p.area)}</span>
+                <div style="margin-top:0.25rem;">${escapeHtml(p.accion)}</div>
+                <small class="text-success">Impacto: ${escapeHtml(p.impactoEsperado)}</small>
+            </div>`;
+        }).join("");
+    }
+
+    renderizarGraficosConsultor();
+}
+
+function cambiarTipoGraficoConsultor(idx, nuevoTipo) {
+    if (!consultorResultadoActual || !Array.isArray(consultorResultadoActual.graficosVision)) return;
+    const g = consultorResultadoActual.graficosVision[idx];
+    if (!g) return;
+    g.tipo = nuevoTipo;
+    renderizarGraficosConsultor();
+}
+
+function descargarSvgGraficoConsultor(idx) {
+    const svgEl = document.getElementById(`cons-svg-${idx}`);
+    if (!svgEl) return;
+    const serialized = new XMLSerializer().serializeToString(svgEl);
+    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mierp-vision-grafico-${idx + 1}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function renderizarGraficosConsultor() {
+    const grid = document.getElementById("consultorGraficosGrid");
+    if (!grid || !consultorResultadoActual) return;
+    const graficos = consultorResultadoActual.graficosVision || [];
+    if (graficos.length === 0) {
+        grid.innerHTML = `<div class="card text-muted">No se encontraron series con datos para graficar en este pedido.</div>`;
+        return;
+    }
+
+    grid.innerHTML = graficos.map((g, idx) => {
+        const tieneSec = Boolean(g.etiquetaSecundaria) && (g.series || []).some(s => s.valorSecundario != null);
+        const tipos = [
+            { id: "BARRAS_VERTICALES", lbl: "📊" },
+            { id: "BARRAS_HORIZONTALES", lbl: "↔️" },
+            { id: "DONA", lbl: "🍩" },
+            { id: "LINEA_AREA", lbl: "📈" }
+        ];
+        if (tieneSec) tipos.push({ id: "COMPARATIVO_DOBLE", lbl: "⚖️" });
+
+        const btns = tipos.map(t =>
+            `<button type="button" class="pbi-type-btn ${g.tipo === t.id ? "active" : ""}" data-cons-chart-idx="${idx}" data-cons-chart-type="${t.id}" title="${t.id}">${t.lbl}</button>`
+        ).join("");
+
+        return `<div class="pbi-gen-card">
+            <div class="pbi-gen-head">
+                <div>
+                    <strong style="font-size:0.95rem;">${escapeHtml(g.titulo)}</strong>
+                    <div><small class="text-muted">Fuente MySQL: <code>${escapeHtml(g.dataset)}</code></small></div>
+                </div>
+                <div class="pbi-type-bar">
+                    ${btns}
+                    <button type="button" class="pbi-type-btn" data-cons-export-idx="${idx}" title="Descargar gráfico SVG">💾 SVG</button>
+                </div>
+            </div>
+            <div class="pbi-gen-svg-wrap">${construirSvgVisionConsultor(g, idx)}</div>
+            <div class="pbi-gen-insight">💡 ${escapeHtml(g.insightClave || "")}</div>
+        </div>`;
+    }).join("");
+}
+
+function construirSvgVisionConsultor(g, idx) {
+    const series = Array.isArray(g.series) ? g.series : [];
+    const fmt = g.formatoValor || "ARS";
+    const svgId = `cons-svg-${idx}`;
+
+    if (series.length === 0) {
+        return `<svg id="${svgId}" viewBox="0 0 480 180" style="width:100%; height:180px;"><text x="240" y="95" text-anchor="middle" fill="#94a3b8" font-size="12">Sin datos disponibles</text></svg>`;
+    }
+
+    // 1. DONA / TORTA
+    if (g.tipo === "DONA") {
+        const total = series.reduce((acc, s) => acc + Math.max(0, Number(s.valor || 0)), 0) || 1;
+        const cx = 115, cy = 115, r = 72, strokeW = 28;
+        const circ = 2 * Math.PI * r;
+        let offset = 0;
+
+        const slices = series.map((s) => {
+            const val = Math.max(0, Number(s.valor || 0));
+            const pct = (val / total) * 100;
+            const len = (val / total) * circ;
+            const tip = `${s.etiqueta}: ${fmtValorFullConsultor(val, fmt)} (${pct.toFixed(1)}%) — ${s.detalle || ""}`;
+            const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${escapeHtml(s.color || "#38bdf8")}" stroke-width="${strokeW}" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></circle>`;
+            offset += len;
+            return seg;
+        }).join("");
+
+        const legend = series.slice(0, 7).map((s, i) => {
+            const pct = ((Math.max(0, Number(s.valor || 0)) / total) * 100).toFixed(1);
+            const y = 34 + i * 26;
+            return `<rect x="225" y="${y - 9}" width="11" height="11" rx="3" fill="${escapeHtml(s.color || "#38bdf8")}"></rect>
+                <text x="242" y="${y}" fill="#e2e8f0" font-size="11">${escapeHtml(String(s.etiqueta || "").slice(0, 20))}</text>
+                <text x="470" y="${y}" text-anchor="end" fill="#94a3b8" font-size="11">${fmtValorPbiConsultor(s.valor, fmt)} (${pct}%)</text>`;
+        }).join("");
+
+        return `<svg id="${svgId}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230" style="width:100%; height:230px;">
+            <rect width="480" height="230" fill="#0b0f19" rx="8"></rect>
+            ${slices}
+            <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#94a3b8" font-size="10">TOTAL</text>
+            <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">${fmtValorPbiConsultor(total, fmt)}</text>
+            ${legend}
+        </svg>`;
+    }
+
+    // 2. BARRAS HORIZONTALES
+    if (g.tipo === "BARRAS_HORIZONTALES") {
+        const maxV = Math.max(1, ...series.map(s => Math.abs(Number(s.valor || 0))));
+        const rowH = 30;
+        const h = Math.max(160, 24 + series.length * rowH);
+        const rows = series.map((s, i) => {
+            const val = Number(s.valor || 0);
+            const bw = Math.max(6, Math.round((Math.abs(val) / maxV) * 235));
+            const y = 18 + i * rowH;
+            const tip = `${s.etiqueta}: ${fmtValorFullConsultor(val, fmt)} | ${s.detalle || ""}`;
+            return `<text x="148" y="${y + 14}" text-anchor="end" fill="#cbd5e1" font-size="11">${escapeHtml(String(s.etiqueta || "").slice(0, 21))}</text>
+                <rect x="156" y="${y + 2}" width="${bw}" height="18" rx="4" fill="${escapeHtml(s.color || "#38bdf8")}" fill-opacity="0.9" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></rect>
+                <text x="${162 + bw}" y="${y + 15}" fill="#f8fafc" font-size="11" font-weight="600">${fmtValorPbiConsultor(val, fmt)}</text>`;
+        }).join("");
+        return `<svg id="${svgId}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 ${h}" style="width:100%; height:${h}px;">
+            <rect width="480" height="${h}" fill="#0b0f19" rx="8"></rect>
+            ${rows}
+        </svg>`;
+    }
+
+    // 3. LÍNEA / ÁREA
+    if (g.tipo === "LINEA_AREA") {
+        const w = 480, h = 230, padL = 56, padR = 18, padT = 24, padB = 42;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const vals1 = series.map(s => Number(s.valor || 0));
+        const vals2 = series.map(s => s.valorSecundario != null ? Number(s.valorSecundario) : null);
+        const allVals = [...vals1, ...vals2.filter(v => v != null)];
+        const maxV = Math.max(1, ...allVals);
+        const minV = Math.min(0, ...allVals);
+        const span = Math.max(1, maxV - minV);
+
+        const xAt = i => series.length === 1 ? padL + plotW / 2 : padL + (i * plotW) / (series.length - 1);
+        const yAt = v => padT + plotH - ((v - minV) / span) * plotH;
+
+        const pts1 = vals1.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+        const areaPath = `M ${xAt(0).toFixed(1)},${(padT + plotH).toFixed(1)} `
+            + vals1.map((v, i) => `L ${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ")
+            + ` L ${xAt(series.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+
+        let line2Svg = "";
+        if (vals2.some(v => v != null)) {
+            const pts2 = vals2.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v ?? 0).toFixed(1)}`).join(" ");
+            line2Svg = `<polyline fill="none" stroke="#10b981" stroke-width="2.2" stroke-dasharray="5 3" points="${pts2}"></polyline>`;
+        }
+
+        const dots = series.map((s, i) => {
+            const x = xAt(i), y = yAt(vals1[i]);
+            const tip = `${s.etiqueta} | ${g.etiquetaPrimaria || "Valor"}: ${fmtValorFullConsultor(vals1[i], fmt)}${vals2[i] != null ? ` | ${g.etiquetaSecundaria}: ${fmtValorFullConsultor(vals2[i], fmt)}` : ""}`;
+            return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#38bdf8" stroke="#0b0f19" stroke-width="1.5" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></circle>
+                <text x="${x.toFixed(1)}" y="${h - 14}" text-anchor="middle" fill="#94a3b8" font-size="10">${escapeHtml(String(s.etiqueta || "").slice(0, 9))}</text>`;
+        }).join("");
+
+        return `<svg id="${svgId}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px;">
+            <rect width="${w}" height="${h}" fill="#0b0f19" rx="8"></rect>
+            <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#334155"></line>
+            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#334155"></line>
+            <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="#64748b" font-size="9">${fmtValorPbiConsultor(maxV, fmt)}</text>
+            <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" fill="#64748b" font-size="9">${fmtValorPbiConsultor(minV, fmt)}</text>
+            <path d="${areaPath}" fill="#38bdf8" fill-opacity="0.18"></path>
+            <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="${pts1}"></polyline>
+            ${line2Svg}
+            ${dots}
+        </svg>`;
+    }
+
+    // 4. COMPARATIVO DOBLE
+    if (g.tipo === "COMPARATIVO_DOBLE") {
+        const w = 480, h = 235, padL = 54, padR = 14, padT = 28, padB = 46;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const maxV = Math.max(1, ...series.flatMap(s => [Math.abs(Number(s.valor || 0)), Math.abs(Number(s.valorSecundario || 0))]));
+        const groupW = plotW / series.length;
+        const bw = Math.max(8, Math.min(22, (groupW - 10) / 2));
+
+        const bars = series.map((s, i) => {
+            const v1 = Math.max(0, Number(s.valor || 0));
+            const v2 = Math.max(0, Number(s.valorSecundario || 0));
+            const h1 = Math.max(3, (v1 / maxV) * plotH);
+            const h2 = Math.max(3, (v2 / maxV) * plotH);
+            const gx = padL + i * groupW + (groupW - bw * 2 - 4) / 2;
+            const tip1 = `${s.etiqueta} — ${g.etiquetaPrimaria}: ${fmtValorFullConsultor(v1, fmt)}`;
+            const tip2 = `${s.etiqueta} — ${g.etiquetaSecundaria}: ${fmtValorFullConsultor(v2, fmt)}`;
+            return `<rect x="${gx.toFixed(1)}" y="${(padT + plotH - h1).toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" rx="3" fill="#38bdf8" data-pbi-tip="${escapeHtml(tip1)}" style="cursor:pointer;"></rect>
+                <rect x="${(gx + bw + 4).toFixed(1)}" y="${(padT + plotH - h2).toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="#f59e0b" data-pbi-tip="${escapeHtml(tip2)}" style="cursor:pointer;"></rect>
+                <text x="${(gx + bw + 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" fill="#94a3b8" font-size="9.5">${escapeHtml(String(s.etiqueta || "").slice(0, 10))}</text>`;
+        }).join("");
+
+        return `<svg id="${svgId}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px;">
+            <rect width="${w}" height="${h}" fill="#0b0f19" rx="8"></rect>
+            <rect x="60" y="8" width="10" height="10" rx="2" fill="#38bdf8"></rect>
+            <text x="75" y="17" fill="#cbd5e1" font-size="10">${escapeHtml(g.etiquetaPrimaria || "Serie A")}</text>
+            <rect x="210" y="8" width="10" height="10" rx="2" fill="#f59e0b"></rect>
+            <text x="225" y="17" fill="#cbd5e1" font-size="10">${escapeHtml(g.etiquetaSecundaria || "Serie B")}</text>
+            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#334155"></line>
+            <text x="${padL - 6}" y="${padT + 10}" text-anchor="end" fill="#64748b" font-size="9">${fmtValorPbiConsultor(maxV, fmt)}</text>
+            ${bars}
+        </svg>`;
+    }
+
+    // 5. BARRAS VERTICALES (DEFAULT)
+    const w = 480, h = 230, padL = 54, padR = 14, padT = 24, padB = 46;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const maxV = Math.max(1, ...series.map(s => Math.abs(Number(s.valor || 0))));
+    const slotW = plotW / series.length;
+    const bw = Math.max(14, Math.min(44, slotW - 12));
+
+    const cols = series.map((s, i) => {
+        const val = Number(s.valor || 0);
+        const bh = Math.max(4, (Math.abs(val) / maxV) * plotH);
+        const x = padL + i * slotW + (slotW - bw) / 2;
+        const y = padT + plotH - bh;
+        const tip = `${s.etiqueta}: ${fmtValorFullConsultor(val, fmt)} | ${s.detalle || ""}`;
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${escapeHtml(s.color || "#38bdf8")}" fill-opacity="0.9" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></rect>
+            <text x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9.5">${fmtValorPbiConsultor(val, fmt)}</text>
+            <text x="${(x + bw / 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" fill="#94a3b8" font-size="9.5">${escapeHtml(String(s.etiqueta || "").slice(0, 10))}</text>`;
+    }).join("");
+
+    return `<svg id="${svgId}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px;">
+        <rect width="${w}" height="${h}" fill="#0b0f19" rx="8"></rect>
+        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#334155"></line>
+        <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="#64748b" font-size="9">${fmtValorPbiConsultor(maxV, fmt)}</text>
+        ${cols}
+    </svg>`;
+}
+
+
+// =========================================================================
+// LABORATORIO MANUAL MIERP VISION, MOTOR RELACIONAL MQL & EXPORTACIÓN PDF (v4.2)
+// =========================================================================
+function renderizarModeloRelacionalMql() {
+    if (!mqlModeloRelacional) return;
+    const relGrid = document.getElementById("mqlRelacionesGrid");
+    if (relGrid) {
+        relGrid.innerHTML = (mqlModeloRelacional.relaciones || []).map(r => {
+            const delBtn = !r.esSistema
+                ? `<button type="button" class="pbi-type-btn" style="float:right;" data-del-rel-id="${escapeHtml(r.id)}" title="Eliminar relación">✕</button>`
+                : "";
+            return `<div class="mql-rel-card">
+                ${delBtn}
+                <strong>${escapeHtml(r.desde)}</strong>[${escapeHtml(r.columnaOrigen || "")}]
+                <span class="text-accent">${r.direccion === "BIDIRECCIONAL" ? "⇄" : "→"} (${escapeHtml(r.cardinalidad)})</span>
+                <strong>${escapeHtml(r.hacia)}</strong>[${escapeHtml(r.columnaDestino || "")}]
+                <div class="text-muted" style="margin-top:0.2rem; font-size:0.72rem;"><code>${escapeHtml(r.camposRelacionados)}</code></div>
+            </div>`;
+        }).join("");
+    }
+
+    const tabs = mqlModeloRelacional.tablas || [];
+    const pills = document.getElementById("mqlTablasPills");
+    if (pills) {
+        pills.innerHTML = tabs.map(t =>
+            `<span class="badge-version">${escapeHtml(t.nombre)} (${t.registros} reg.)</span>`
+        ).join("");
+    }
+
+    const selTabla = document.getElementById("manTabla");
+    const selDaxTab = document.getElementById("mqlTablaDesglose");
+    const selRelO = document.getElementById("relTabOrig");
+    const selRelD = document.getElementById("relTabDest");
+    const selMatT = document.getElementById("matTabla");
+    if (selTabla) {
+        const opts = tabs.map(t => `<option value="${escapeHtml(t.nombre)}">${escapeHtml(t.nombre)} (${t.registros})</option>`).join("");
+        selTabla.innerHTML = opts;
+        if (selDaxTab) selDaxTab.innerHTML = `<option value="">Solo KPI Global (sin gráfico)</option>` + opts;
+        if (selRelO) { selRelO.innerHTML = opts; if (tabs.length > 0) selRelO.value = tabs[0].nombre; }
+        if (selRelD) { selRelD.innerHTML = opts; if (tabs.length > 1) selRelD.value = tabs[1].nombre; }
+        if (selMatT) { selMatT.innerHTML = opts; }
+        alCambiarTablaManualBi();
+        poblarDimensionesMqlDesglose();
+        poblarColumnasRelacion("orig");
+        poblarColumnasRelacion("dest");
+        alCambiarTablaMatrizBi();
+    }
+
+    const tplBar = document.getElementById("mqlPlantillasBar");
+    if (tplBar) {
+        tplBar.innerHTML = (mqlModeloRelacional.plantillasMql || []).map((p, i) =>
+            `<button type="button" class="cons-dataset-chip" data-mql-tpl-idx="${i}">fx ${escapeHtml(p.nombre)}</button>`
+        ).join("");
+    }
+}
+
+function alCambiarTablaManualBi() {
+    if (!mqlModeloRelacional) return;
+    const nombre = document.getElementById("manTabla")?.value;
+    const tabla = (mqlModeloRelacional.tablas || []).find(t => t.nombre === nombre);
+    if (!tabla) return;
+
+    const dims = tabla.dimensiones || [];
+    const mets = tabla.metricas || [];
+    const allCols = [...dims, ...mets];
+
+    const selX = document.getElementById("manDimX");
+    const selY = document.getElementById("manMedY");
+    const selSec = document.getElementById("manMedSec");
+    const selFil = document.getElementById("manFiltroCampo");
+
+    if (selX) selX.innerHTML = dims.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (selY) selY.innerHTML = mets.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (selSec) selSec.innerHTML = `<option value="">(Ninguna)</option>` + mets.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (selFil) selFil.innerHTML = `<option value="">Sin filtro de columna</option>` + allCols.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+function poblarDimensionesMqlDesglose() {
+    if (!mqlModeloRelacional) return;
+    const nombre = document.getElementById("mqlTablaDesglose")?.value;
+    const selDim = document.getElementById("mqlDimDesglose");
+    if (!selDim) return;
+    const tabla = (mqlModeloRelacional.tablas || []).find(t => t.nombre === nombre);
+    if (!tabla) {
+        selDim.innerHTML = `<option value="">--</option>`;
+        return;
+    }
+    selDim.innerHTML = (tabla.dimensiones || []).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+function aplicarPlantillaMql(idx) {
+    if (!mqlModeloRelacional) return;
+    const tpl = (mqlModeloRelacional.plantillasMql || [])[idx];
+    if (!tpl) return;
+    const inp = document.getElementById("mqlFormulaInput");
+    if (inp) inp.value = tpl.formula;
+    const selT = document.getElementById("mqlTablaDesglose");
+    if (selT && tpl.tablaBase) {
+        selT.value = tpl.tablaBase;
+        poblarDimensionesMqlDesglose();
+        const selD = document.getElementById("mqlDimDesglose");
+        if (selD && tpl.dimensionSugerida) selD.value = tpl.dimensionSugerida;
+    }
+    evaluarFormulaMqlPlayground();
+}
+
+function limpiarFiltrosManualBi() {
+    const fCampo = document.getElementById("manFiltroCampo");
+    const fVal = document.getElementById("manFiltroVal");
+    const fBusq = document.getElementById("manBusqueda");
+    const fDax = document.getElementById("manFormulaMqlOpcional");
+    if (fCampo) fCampo.value = "";
+    if (fVal) fVal.value = "";
+    if (fBusq) fBusq.value = "";
+    if (fDax) fDax.value = "";
+    ejecutarConstructorManualBi();
+}
+
+async function ejecutarConstructorManualBi(event) {
+    if (event) event.preventDefault();
+    const payload = {
+        tabla: document.getElementById("manTabla")?.value || "Ventas",
+        dimensionX: document.getElementById("manDimX")?.value || null,
+        medidaY: document.getElementById("manMedY")?.value || null,
+        medidaSecundaria: document.getElementById("manMedSec")?.value || null,
+        agregacion: document.getElementById("manAgg")?.value || "SUM",
+        formulaMql: document.getElementById("manFormulaMqlOpcional")?.value.trim() || null,
+        filtroCampo: document.getElementById("manFiltroCampo")?.value || null,
+        filtroOperador: document.getElementById("manFiltroOp")?.value || "CONTIENE",
+        filtroValor: document.getElementById("manFiltroVal")?.value.trim() || null,
+        busquedaTexto: document.getElementById("manBusqueda")?.value.trim() || null,
+        orden: document.getElementById("manOrden")?.value || "DESC",
+        limite: Number(document.getElementById("manLimite")?.value || 10),
+        tipoGrafico: document.getElementById("manTipoGrafico")?.value || "BARRAS_VERTICALES"
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/consultor/manual-query", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "Error ejecutando consulta manual BI.");
+        return;
+    }
+    manualBiResultadoActual = d;
+    renderizarResultadoManualBi();
+}
+
+function renderizarResultadoManualBi() {
+    const d = manualBiResultadoActual;
+    const wrap = document.getElementById("manualBiResultadoWrap");
+    if (!d || !wrap) return;
+    wrap.style.display = "block";
+
+    const chartCont = document.getElementById("manualBiChartContainer");
+    const g = d.grafico;
+    if (chartCont && g) {
+        const tieneSec = Boolean(g.etiquetaSecundaria) && (g.series || []).some(s => s.valorSecundario != null);
+        const tipos = [
+            { id: "BARRAS_VERTICALES", lbl: "📊" },
+            { id: "BARRAS_HORIZONTALES", lbl: "↔️" },
+            { id: "DONA", lbl: "🍩" },
+            { id: "LINEA_AREA", lbl: "📈" }
+        ];
+        if (tieneSec) tipos.push({ id: "COMPARATIVO_DOBLE", lbl: "⚖️" });
+        const btns = tipos.map(t =>
+            `<button type="button" class="pbi-type-btn ${g.tipo === t.id ? "active" : ""}" data-manual-chart-type="${t.id}">${t.lbl}</button>`
+        ).join("");
+
+        chartCont.innerHTML = `<div class="pbi-gen-card">
+            <div class="pbi-gen-head">
+                <div>
+                    <strong style="font-size:0.95rem;">${escapeHtml(g.titulo)}</strong>
+                    <div><small class="text-muted">KPI Global: <strong class="text-accent">${fmtValorFullConsultor(d.kpiGlobal, d.formatoValor)}</strong> · ⚡ ${escapeHtml(d.tiempoMs)} ms</small></div>
+                </div>
+                <div class="pbi-type-bar">
+                    ${btns}
+                    <button type="button" class="pbi-type-btn" data-manual-export-svg="1">💾 SVG</button>
+                </div>
+            </div>
+            <div class="pbi-gen-svg-wrap">${construirSvgVisionConsultor(g, "manual")}</div>
+            <div class="pbi-gen-insight">💡 ${escapeHtml(g.insightClave || "")}</div>
+        </div>`;
+    }
+
+    const stats = document.getElementById("manualBiStatsSub");
+    if (stats) {
+        stats.textContent = `Mostrando ${d.totalRegistrosFiltrados} de ${d.totalRegistrosOriginal} registros en ${d.tabla} (${d.tiempoMs} ms en RAM).`;
+    }
+
+    const table = document.getElementById("tablaManualBiRegistros");
+    const filas = Array.isArray(d.filasMuestra) ? d.filasMuestra : [];
+    if (table) {
+        if (filas.length === 0) {
+            table.innerHTML = `<tbody><tr><td class="text-muted">Ningún registro coincide con los filtros actuales.</td></tr></tbody>`;
+        } else {
+            const cols = Object.keys(filas[0]).slice(0, 7);
+            const thead = `<thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>`;
+            const tbody = `<tbody>${filas.slice(0, 25).map(r =>
+                `<tr>${cols.map(c => `<td>${escapeHtml(r[c] ?? "")}</td>`).join("")}</tr>`
+            ).join("")}</tbody>`;
+            table.innerHTML = thead + tbody;
+        }
+    }
+}
+
+function cambiarTipoGraficoManual(nuevoTipo) {
+    if (!manualBiResultadoActual || !manualBiResultadoActual.grafico) return;
+    manualBiResultadoActual.grafico.tipo = nuevoTipo;
+    renderizarResultadoManualBi();
+}
+
+function descargarSvgManualBi() {
+    const svgEl = document.getElementById("cons-svg-manual");
+    if (!svgEl) return;
+    const serialized = new XMLSerializer().serializeToString(svgEl);
+    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mierp-bi-manual-${manualBiResultadoActual?.tabla || "grafico"}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportarTablaManualCsv() {
+    const filas = manualBiResultadoActual?.filasMuestra || [];
+    if (filas.length === 0) return;
+    const cols = Object.keys(filas[0]);
+    const san = v => {
+        let s = String(v ?? "").replace(/"/g, '""');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return `"${s}"`;
+    };
+    const csv = [cols.map(san).join(","), ...filas.map(r => cols.map(c => san(r[c])).join(","))].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mierp-manual-${manualBiResultadoActual?.tabla || "datos"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+async function evaluarFormulaMqlPlayground(event) {
+    if (event) event.preventDefault();
+    const formula = document.getElementById("mqlFormulaInput")?.value.trim() || "";
+    if (!formula) return;
+    const tablaDesglose = document.getElementById("mqlTablaDesglose")?.value || null;
+    const dimensionDesglose = tablaDesglose ? (document.getElementById("mqlDimDesglose")?.value || null) : null;
+
+    const bodyStr = JSON.stringify({ formula, tablaDesglose, dimensionDesglose, tipoGrafico: "BARRAS_HORIZONTALES" });
+    const resp = await fetch("/api/consultor/mql/evaluar", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    const box = document.getElementById("mqlResultadoBox");
+    if (!resp.ok) {
+        if (box) box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error de sintaxis MQL")}</span>`;
+        return;
+    }
+
+    if (box) {
+        box.innerHTML = `<div class="mql-kpi-box">
+            <div>
+                <small class="text-muted">Resultado Medida MQL (⚡ ${escapeHtml(d.tiempoMs)} ms)</small>
+                <div style="font-size:1.35rem; font-weight:700; color:var(--accent);">${fmtValorFullConsultor(d.resultado, d.formatoValor)}</div>
+            </div>
+            <code style="font-size:0.74rem; color:#cbd5e1; max-width:55%; word-break:break-all;">${escapeHtml(d.formula)}</code>
+        </div>`;
+    }
+
+    if (d.grafico) {
+        manualBiResultadoActual = {
+            tabla: tablaDesglose,
+            kpiGlobal: d.resultado,
+            formatoValor: d.formatoValor,
+            tiempoMs: d.tiempoMs,
+            totalRegistrosFiltrados: (d.grafico.series || []).length,
+            totalRegistrosOriginal: (d.grafico.series || []).length,
+            grafico: d.grafico,
+            filasMuestra: (d.grafico.series || []).map(s => ({ Dimension: s.etiquetaCompleta || s.etiqueta, Valor_MQL: s.valor, Registros: s.registrosGrupo }))
+        };
+        renderizarResultadoManualBi();
+    }
+}
+
+function guardarMedidaMqlEnSesion() {
+    const formula = document.getElementById("mqlFormulaInput")?.value.trim() || "";
+    if (!formula) return;
+    const nombre = prompt("Nombre para tu medida MQL personalizada:", "Mi Medida KPI " + (mqlMedidasGuardadas.length + 1));
+    if (!nombre) return;
+    mqlMedidasGuardadas.push({ nombre: nombre.trim(), formula });
+    const box = document.getElementById("mqlMedidasGuardadasBox");
+    if (box) {
+        box.innerHTML = `<small class="text-muted" style="display:block; margin-bottom:0.3rem;">Medidas MQL guardadas en tu sesión:</small>`
+            + mqlMedidasGuardadas.map(m =>
+                `<div class="cons-plan-item" style="margin-bottom:0.3rem;"><strong>${escapeHtml(m.nombre)}</strong><br><code style="font-size:0.72rem; color:var(--accent);">${escapeHtml(m.formula)}</code></div>`
+            ).join("");
+    }
+}
+
+function imprimirInformeConsultor() {
+    const d = consultorResultadoActual;
+    if (!d) return;
+    const w = window.open("", "_blank", "width=980,height=780"); if (w) w.opener = null;
+    if (!w) return;
+    const svgs = (d.graficosVision || []).map((g, idx) => {
+        const el = document.getElementById(`cons-svg-${idx}`);
+        return `<div style="margin-bottom:16px; page-break-inside:avoid;">
+            <h4 style="margin:0 0 6px;">${escapeHtml(g.titulo)}</h4>
+            ${el ? el.outerHTML : ""}
+            <p style="font-size:12px; color:#475569; margin:4px 0 0;">${escapeHtml(g.insightClave || "")}</p>
+        </div>`;
+    }).join("");
+    const secs = (d.seccionesInforme || []).map(s =>
+        `<div style="margin-bottom:10px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">
+            <strong>${escapeHtml(s.titulo)}</strong>
+            <p style="margin:4px 0 0; font-size:13px;">${escapeHtml(s.contenido)}</p>
+        </div>`
+    ).join("");
+    const plan = (d.planAccion || []).map(p =>
+        `<tr><td>${escapeHtml(p.prioridad)}</td><td>${escapeHtml(p.area)}</td><td>${escapeHtml(p.accion)}</td><td>${escapeHtml(p.impactoEsperado)}</td></tr>`
+    ).join("");
+
+    w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${escapeHtml(d.tituloInforme || "Informe Ejecutivo MiERP")}</title>
+        <style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;padding:24px;max-width:920px;margin:auto;}h1{font-size:20px;margin-bottom:4px;}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;}th{background:#f1f5f9;}</style>
+        </head><body>
+        <h1>${escapeHtml(d.tituloInforme || "Informe Ejecutivo Empresarial")} — ${escapeHtml(d.empresa || "")}</h1>
+        <p style="color:#475569; font-size:12px;">Generado por MiERP Consultor Ciencias Empresariales · Semáforo: <strong>${escapeHtml(d.semaforoSituacion)} (${escapeHtml(d.puntajeSituacion)}/100)</strong> · ${escapeHtml(d.generadoEn || "")}</p>
+        <div style="background:#f8fafc; border-left:4px solid #0284c7; padding:12px; margin:12px 0; font-size:13px;">${escapeHtml(d.diagnosticoEjecutivo || "")}</div>
+        ${secs}
+        <h3>Plan de Acción Priorizado</h3>
+        <table><thead><tr><th>Prioridad</th><th>Área</th><th>Acción</th><th>Impacto</th></tr></thead><tbody>${plan}</tbody></table>
+        <h3 style="margin-top:18px;">Gráficos MiERP Vision de Respaldo</h3>
+        ${svgs}
+        <script>window.print();</script>
+    </body></html>`);
+    w.document.close();
+}
+
+
+// =========================================================================
+// RADAR PROACTIVO, DESCARGAS DOC/XLS/PPS, RELACIONES CUSTOM & MATRIZ 2D (v4.3)
+// =========================================================================
+function renderizarRadarNovedadesConsultor() {
+    const r = consultorRadarActual;
+    if (!r) return;
+    const cV = document.getElementById("radCountVenc");
+    const cS = document.getElementById("radCountStock");
+    const cN = document.getElementById("radCountNov");
+    if (cV) cV.textContent = String(r.totalVencimientos || 0);
+    if (cS) cS.textContent = String(r.totalAlertasStock || 0);
+    if (cN) cN.textContent = String(r.totalNovedades || 0);
+
+    const lV = document.getElementById("radListaVencimientos");
+    if (lV) {
+        const items = r.vencimientos || [];
+        lV.innerHTML = items.slice(0, 5).map(v => {
+            const pCls = v.urgencia === "ALTA" ? "pill-danger" : "pill-warning";
+            return `<div style="border-bottom:1px solid rgba(51,65,85,0.45); padding-bottom:0.35rem;">
+                <span class="${pCls}" style="font-size:0.68rem;">${escapeHtml(v.categoria)} · ${escapeHtml(v.fechaLimite)}</span>
+                <div style="margin-top:0.15rem;"><strong>${escapeHtml(v.titulo)}</strong></div>
+                <small class="text-muted">${escapeHtml(v.detalle)}</small>
+            </div>`;
+        }).join("") || `<span class="text-muted">Sin vencimientos próximos críticos.</span>`;
+    }
+
+    const lS = document.getElementById("radListaStock");
+    if (lS) {
+        const items = r.alertasStock || [];
+        const inv = Number(r.inversionReposicionTotalArs || 0);
+        lS.innerHTML = (inv > 0 ? `<div class="text-warning" style="font-weight:600; margin-bottom:0.2rem;">Inversión reposición est.: ${fmtArsDecision(inv)}</div>` : "")
+            + (items.slice(0, 5).map(st => `
+            <div style="border-bottom:1px solid rgba(51,65,85,0.45); padding-bottom:0.35rem;">
+                <span class="${st.critico ? "pill-danger" : "pill-warning"}" style="font-size:0.68rem;">${st.critico ? "QUIEBRE" : "BAJO"} · ${escapeHtml(st.deposito)}</span>
+                <div style="margin-top:0.15rem;"><strong>${escapeHtml(st.producto)}</strong> (${escapeHtml(st.sku)})</div>
+                <small class="text-muted">Disp: ${escapeHtml(st.disponible)} u / Mín: ${escapeHtml(st.minimo)} u · Reposición: ${fmtArsDecision(st.costoReposicionEstimadoArs)}</small>
+            </div>
+        `).join("") || `<span class="text-success">Todo el stock está por encima del mínimo saludable.</span>`);
+    }
+
+    const lN = document.getElementById("radListaNovedades");
+    if (lN) {
+        const items = r.novedades || [];
+        lN.innerHTML = items.slice(0, 5).map(n => `
+            <div style="border-bottom:1px solid rgba(51,65,85,0.45); padding-bottom:0.35rem;">
+                <span class="badge-version" style="font-size:0.68rem;">${escapeHtml(n.modulo)} · ${escapeHtml(n.fecha)}</span>
+                <div style="margin-top:0.15rem;"><strong>${escapeHtml(n.titulo)}</strong></div>
+                <small class="text-muted">${escapeHtml(n.detalle)}</small>
+            </div>
+        `).join("") || `<span class="text-muted">Sin novedades operativas recientes.</span>`;
+    }
+}
+
+function prepararInformeDesdeRadar() {
+    const r = consultorRadarActual;
+    const selTipo = document.getElementById("consultorTipoInforme");
+    if (selTipo) selTipo.value = "DIRECTORIO_INVERSORES";
+    const inp = document.getElementById("consultorPreguntaInput");
+    if (inp) {
+        const resumen = r
+            ? `Prepará un informe ejecutivo completo incorporando nuestros ${r.totalVencimientos} vencimientos próximos (CAE, compras, proveedores e impuestos ARCA), las ${r.totalAlertasStock} alertas de stock crítico (reposición estimada $${r.inversionReposicionTotalArs}) y las ${r.totalNovedades} novedades operativas, junto con gráficos MiERP Vision de respaldo.`
+            : "Prepará un informe ejecutivo completo con vencimientos, alertas de stock, novedades operativas y gráficos MiERP Vision.";
+        inp.value = resumen;
+    }
+    consultarConsultorEmpresarial();
+}
+
+async function descargarInformeFormato(formato) {
+    if (!consultorResultadoActual) {
+        alert("Primero generá un informe ejecutivo con el Consultor para poder descargarlo.");
+        return;
+    }
+    const bodyStr = JSON.stringify(consultorResultadoActual);
+    const resp = await fetch(`/api/consultor/exportar-informe?formato=${encodeURIComponent(formato)}`, {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        alert(err.message || `No se pudo generar el archivo ${formato}.`);
+        return;
+    }
+    const blob = await resp.blob();
+    const disp = resp.headers.get("Content-Disposition") || "";
+    const match = disp.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `Informe_MiERP.${formato.toLowerCase()}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function poblarColumnasRelacion(lado) {
+    if (!mqlModeloRelacional) return;
+    const tName = document.getElementById(lado === "orig" ? "relTabOrig" : "relTabDest")?.value;
+    const selCol = document.getElementById(lado === "orig" ? "relColOrig" : "relColDest");
+    if (!selCol) return;
+    const tab = (mqlModeloRelacional.tablas || []).find(t => t.nombre === tName);
+    if (!tab) return;
+    const cols = [...(tab.dimensiones || []), ...(tab.metricas || [])].filter(c => !c.includes("."));
+    selCol.innerHTML = cols.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+async function crearRelacionPersonalizadaBi(event) {
+    event.preventDefault();
+    const payload = {
+        tablaOrigen: document.getElementById("relTabOrig")?.value,
+        columnaOrigen: document.getElementById("relColOrig")?.value,
+        tablaDestino: document.getElementById("relTabDest")?.value,
+        columnaDestino: document.getElementById("relColDest")?.value,
+        cardinalidad: document.getElementById("relCard")?.value || "N:1",
+        direccion: document.getElementById("relDir")?.value || "UNIDIRECCIONAL"
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/consultor/relaciones", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "Error creando relación.");
+        return;
+    }
+    mqlModeloRelacional = d;
+    renderizarModeloRelacionalMql();
+}
+
+async function eliminarRelacionPersonalizadaBi(relId) {
+    if (!relId) return;
+    const resp = await fetch(`/api/consultor/relaciones/${encodeURIComponent(relId)}`, {
+        method: "DELETE",
+        headers: await headersSeguroConIntegridad("")
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (resp.ok) {
+        mqlModeloRelacional = d;
+        renderizarModeloRelacionalMql();
+    }
+}
+
+function alCambiarTablaMatrizBi() {
+    if (!mqlModeloRelacional) return;
+    const tName = document.getElementById("matTabla")?.value;
+    const tab = (mqlModeloRelacional.tablas || []).find(t => t.nombre === tName);
+    if (!tab) return;
+    const dims = tab.dimensiones || [];
+    const mets = tab.metricas || [];
+    const sF = document.getElementById("matFilas");
+    const sC = document.getElementById("matColumnas");
+    const sM = document.getElementById("matMedida");
+    if (sF) sF.innerHTML = dims.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (sC) {
+        sC.innerHTML = dims.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+        if (dims.length > 1) sC.value = dims[1];
+    }
+    if (sM) sM.innerHTML = mets.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+async function ejecutarMatrizPivoteBi(event) {
+    if (event) event.preventDefault();
+    const payload = {
+        tabla: document.getElementById("matTabla")?.value || "Ventas",
+        ejeFilas: document.getElementById("matFilas")?.value,
+        ejeColumnas: document.getElementById("matColumnas")?.value,
+        medida: document.getElementById("matMedida")?.value,
+        agregacion: document.getElementById("matAgg")?.value || "SUM",
+        formulaMql: document.getElementById("matMql")?.value.trim() || null
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/consultor/matriz-pivote", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    const box = document.getElementById("matrizPivoteResultado");
+    if (!resp.ok) {
+        if (box) box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error calculando matriz")}</span>`;
+        return;
+    }
+    const cols = d.columnas || [];
+    const fmt = d.formatoValor || "ARS";
+    const thead = `<thead><tr><th>${escapeHtml(d.ejeFilas)} \\ ${escapeHtml(d.ejeColumnas)}</th>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join("")}<th>Total Fila</th></tr></thead>`;
+    const tbody = `<tbody>${(d.filas || []).map(f =>
+        `<tr><td><strong>${escapeHtml(f.fila)}</strong></td>${cols.map(c => `<td>${fmtValorPbiConsultor((f.celdas || {})[c] || 0, fmt)}</td>`).join("")}<td class="text-accent"><strong>${fmtValorPbiConsultor(f.totalFila, fmt)}</strong></td></tr>`
+    ).join("")}
+    <tr style="background:rgba(56,189,248,0.12);"><td><strong>TOTAL GENERAL</strong></td>${cols.map(c => `<td><strong>${fmtValorPbiConsultor((d.totalesColumna || {})[c] || 0, fmt)}</strong></td>`).join("")}<td class="text-success"><strong>${fmtValorFullConsultor(d.granTotal, fmt)}</strong></td></tr></tbody>`;
+    if (box) {
+        box.innerHTML = `<small class="text-muted" style="display:block; margin-bottom:0.4rem;">Medida: <code>${escapeHtml(d.medida)}</code> · ⚡ ${escapeHtml(d.tiempoMs)} ms en RAM</small><table class="erp-table">${thead}${tbody}</table>`;
+    }
+}
+
+
+// =========================================================================
+// GALERÍA DE INFORMES Y ESCENARIOS DE PRUEBA INSTANTÁNEOS (v4.4 VISION STUDIO)
+// =========================================================================
+async function cargarInformeDemoConsultor(codigoDemo) {
+    if (!modoBackendConectado || !empresaActual) return;
+    const grid = document.getElementById("consultorGraficosGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="card"><span class="text-accent">⚡ Cargando informe de demostración (${escapeHtml(codigoDemo)}) con registros reales de MySQL...</span></div>`;
+    }
+    try {
+        const resp = await fetch(`/api/consultor/demos/${encodeURIComponent(codigoDemo || "DEMO_360")}`, {
+            headers: headersTenant()
+        });
+        const d = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            if (grid) grid.innerHTML = `<div class="card"><span class="pill-danger">${escapeHtml(d.message || "Error cargando informe de prueba")}</span></div>`;
+            return;
+        }
+        consultorResultadoActual = d;
+        if (d.poolEstado) actualizarBadgePoolConsultor(d.poolEstado);
+        renderizarConsultorResultado();
+    } catch (_) {}
+}
+
+async function ejecutarDemoManualVision(escenario) {
+    if (!mqlModeloRelacional) return;
+    const sTab = document.getElementById("manTabla");
+    const sX = document.getElementById("manDimX");
+    const sY = document.getElementById("manMedY");
+    const sSec = document.getElementById("manMedSec");
+    const sAgg = document.getElementById("manAgg");
+    const sTipo = document.getElementById("manTipoGrafico");
+    const sFilC = document.getElementById("manFiltroCampo");
+    const sFilO = document.getElementById("manFiltroOp");
+    const sFilV = document.getElementById("manFiltroVal");
+    const sBusq = document.getElementById("manBusqueda");
+    const sDax = document.getElementById("manFormulaMqlOpcional");
+
+    if (sFilC) sFilC.value = "";
+    if (sFilV) sFilV.value = "";
+    if (sBusq) sBusq.value = "";
+    if (sDax) sDax.value = "";
+
+    if (escenario === "STOCK_DEPOSITO") {
+        if (sTab) { sTab.value = "Stock"; alCambiarTablaManualBi(); }
+        if (sX) sX.value = "Deposito";
+        if (sY) sY.value = "ValorCosto";
+        if (sSec) sSec.value = "ValorVenta";
+        if (sAgg) sAgg.value = "SUM";
+        if (sTipo) sTipo.value = "COMPARATIVO_DOBLE";
+        await ejecutarConstructorManualBi();
+    } else if (escenario === "VENTAS_IVA_RELATED") {
+        if (sTab) { sTab.value = "Ventas"; alCambiarTablaManualBi(); }
+        if (sX) sX.value = "Clientes.CondicionIva";
+        if (sY) sY.value = "Total";
+        if (sSec) sSec.value = "";
+        if (sAgg) sAgg.value = "SUM";
+        if (sTipo) sTipo.value = "DONA";
+        if (sFilC) sFilC.value = "Tipo";
+        if (sFilO) sFilO.value = "=";
+        if (sFilV) sFilV.value = "FACTURA_A";
+        await ejecutarConstructorManualBi();
+    } else if (escenario === "MQL_PARTICIPACION") {
+        const inp = document.getElementById("mqlFormulaInput");
+        if (inp) inp.value = "DIVIDE(SUM(Ventas[Total]), CALCULATE(SUM(Ventas[Total]), ALL(Ventas)), 0) * 100";
+        const sDt = document.getElementById("mqlTablaDesglose");
+        if (sDt) { sDt.value = "Ventas"; poblarDimensionesMqlDesglose(); }
+        const sDd = document.getElementById("mqlDimDesglose");
+        if (sDd) sDd.value = "Cliente";
+        await evaluarFormulaMqlPlayground();
+    } else if (escenario === "MATRIZ_VENTAS") {
+        const mTab = document.getElementById("matTabla");
+        if (mTab) { mTab.value = "Ventas"; alCambiarTablaMatrizBi(); }
+        const mF = document.getElementById("matFilas");
+        const mC = document.getElementById("matColumnas");
+        const mM = document.getElementById("matMedida");
+        if (mF) mF.value = "Cliente";
+        if (mC) mC.value = "Tipo";
+        if (mM) mM.value = "Total";
+        await ejecutarMatrizPivoteBi();
+    }
 }

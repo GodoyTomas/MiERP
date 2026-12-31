@@ -32,9 +32,16 @@ build/
 ### VS Code ###
 .vscode/
 
+# Archivos locales con credenciales privadas y API keys (NUNCA subir a Git)
 application-secret.properties
-.env
-
-# Archivos locales con credenciales privadas
-application-secret.properties
+application-secret*.properties
 **/application-secret.properties
+**/application-secret*.properties
+.env
+.env.*
+**/.env
+**/.env.*
+*.key
+*.pem
+secrets/
+apikeys*.txt

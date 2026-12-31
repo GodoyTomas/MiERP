@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MiERP Enterprise | Plataforma Multi-Tenant, IA Agéntica & ARCA</title>
-    <link rel="stylesheet" href="styles.css?v=3.2">
+    <link rel="stylesheet" href="styles.css?v=4.5">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -15,7 +15,7 @@
             <div class="brand-logo">M</div>
             <div>
                 <h1>MiERP</h1>
-                <span class="badge-version">v2.0 Enterprise</span>
+                <span class="badge-version">v4.5 Vision Studio</span>
             </div>
         </div>
 
@@ -33,8 +33,14 @@
             <a href="#" class="nav-item active" data-view="dashboard" onclick="return mostrarVista('dashboard', event)">
                 <span>📊</span> Dashboard & BI
             </a>
+            <a href="#" class="nav-item" data-view="decisiones" data-mod="M01_DASHBOARD_PRINCIPAL" onclick="return mostrarVista('decisiones', event)">
+                <span>🧭</span> Decision OS (Jefes & Equipo) <span class="tag-ia">v4</span>
+            </a>
+            <a href="#" class="nav-item" data-view="consultor" data-mod="M01_DASHBOARD_PRINCIPAL" onclick="return mostrarVista('consultor', event)">
+                <span>🧠</span> Consultor IA &amp; Vision Studio <span class="tag-ia">MQL</span>
+            </a>
             <a href="#" class="nav-item" data-view="analitica" data-mod="M49_INDICADORES_KPI" onclick="return mostrarVista('analitica', event)">
-                <span>📊</span> Power BI Studio & 360° <span class="tag-ia">BI</span>
+                <span>📊</span> MiERP Vision 360° &amp; Cubo <span class="tag-ia">BI</span>
             </a>
             <a href="#" class="nav-item" data-view="verticales" data-mod="M01_DASHBOARD_PRINCIPAL" onclick="return mostrarVista('verticales', event)">
                 <span>🚀</span> Hub Verticales 2027 <span class="tag-ia">NEW</span>
@@ -148,6 +154,558 @@
                             <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/ventas/libro-iva-digital', 'libro-iva-ventas-arca.csv')">📥 Libro IVA Digital</button>
                             <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/finanzas/libro-diario/export-csv', 'libro-diario-mierp.csv')">📥 Libro Diario CSV</button>
                             <button class="btn-secondary" onclick="descargarCsvEndpoint('/api/rrhh/libro-sueldos-f931', 'libro-sueldos-f931.csv')">📥 Sueldos F.931</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1B. DECISION INTELLIGENCE OS (v4.0 — JEFES & EMPLEADOS) -->
+        <section id="vista-decisiones" class="vista-section">
+            <!-- BLOQUE 1: BRIEFING DIARIO DUAL ("MORNING PULSE") -->
+            <div class="card" style="margin-bottom:1.25rem;">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div>
+                        <h4>🧭 Morning Pulse — Briefing Diario Dual (Jefes & Equipo)</h4>
+                        <p class="text-muted">Prioridades accionables en tiempo real calculadas desde MySQL: impacto en <code>$</code> para directores y guiones operativos listos para el equipo.</p>
+                    </div>
+                    <div class="decision-mode-bar">
+                        <button type="button" id="btnModoJefe" class="decision-mode-btn active" onclick="cambiarModoBriefingDecision('JEFE')">👔 Modo Jefe / Director</button>
+                        <button type="button" id="btnModoEmpleado" class="decision-mode-btn" onclick="cambiarModoBriefingDecision('EMPLEADO')">⚡ Modo Empleado / Operador</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto; padding:0.42rem 0.75rem;" onclick="cargarVistaDecisiones(true)">↻ Actualizar</button>
+                    </div>
+                </div>
+                <div class="kpi-grid" style="margin-bottom:1rem;">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Índice Salud Ejecutiva</span>
+                        <h3 id="decKpiSalud" class="text-accent">-- / 100</h3>
+                        <small id="decKpiUsuario" class="kpi-sub">Perfil activo</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Capital en Juego Hoy</span>
+                        <h3 id="decKpiImpacto" class="text-success">$0</h3>
+                        <small class="kpi-sub">Decisiones prioritarias detectadas</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Cuatro Ojos Pendientes</span>
+                        <h3 id="decKpiCuatroOjos" class="text-warning">0</h3>
+                        <small class="kpi-sub">Esperando 2da firma Ed25519</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Decisiones en Diario Ed25519</span>
+                        <h3 id="decKpiDiario">0</h3>
+                        <small class="kpi-sub">Trazabilidad con Post-Mortem ROI</small>
+                    </div>
+                </div>
+                <div id="decBriefingLista" class="decision-cards-grid"></div>
+            </div>
+
+            <!-- BLOQUE 2 + 3: DEAL ADVISOR EN TIEMPO REAL & SIMULADOR MONTE CARLO -->
+            <div class="grid-2-cols" style="margin-bottom:1.25rem;">
+                <!-- DEAL ADVISOR -->
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🤝 Deal Advisor en Tiempo Real (Negociador de Ventas)</h4>
+                        <p class="text-muted">Calcula al instante margen neto post-descuento, costo financiero por plazo y límite crediticio. Evita ventas a pérdida o escala a Cuatro Ojos en 1 clic.</p>
+                    </div>
+                    <form id="formDealAdvisor" onsubmit="evaluarDealAdvisor(event)">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Cliente</label>
+                                <select id="dealClienteId"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Producto / SKU</label>
+                                <select id="dealProductoId"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Cantidad</label>
+                                <input type="number" id="dealCantidad" value="5" min="1" step="1" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Descuento Solicitado (%)</label>
+                                <input type="number" id="dealDescuento" value="14" min="0" max="80" step="0.5" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Plazo de Pago (días)</label>
+                                <input type="number" id="dealPlazo" value="45" min="0" max="180" step="5" required>
+                            </div>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" class="btn-primary">⚖️ Evaluar Rentabilidad & Riesgo</button>
+                            <button type="button" id="btnEscalarDeal" class="btn-secondary" style="display:none;" onclick="escalarDealCuatroOjos()">📤 Escalar a Cuatro Ojos</button>
+                        </div>
+                    </form>
+                    <div id="dealResultadoBox" style="margin-top:1rem;"></div>
+                </div>
+
+                <!-- SIMULADOR MONTE CARLO -->
+                <div class="card">
+                    <div class="card-header">
+                        <h4>🎲 Simulador Monte Carlo de Supervivencia (500 Escenarios)</h4>
+                        <p class="text-muted">Modela 500 futuros estocásticos de ventas, inflación/USD y morosidad para conocer tu probabilidad real de estrés de caja (P10 / P50 / P90).</p>
+                    </div>
+                    <form id="formMonteCarlo" onsubmit="ejecutarSimuladorMonteCarlo(event)">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Horizonte: <strong id="lblMcMeses">6 meses</strong></label>
+                                <input type="range" id="mcHorizonte" min="3" max="18" value="6" oninput="document.getElementById('lblMcMeses').textContent=this.value+' meses'">
+                            </div>
+                            <div class="form-group">
+                                <label>Volatilidad Ventas: <strong id="lblMcVol">18%</strong></label>
+                                <input type="range" id="mcVolatilidad" min="5" max="50" value="18" oninput="document.getElementById('lblMcVol').textContent=this.value+'%'">
+                            </div>
+                            <div class="form-group">
+                                <label>Shock Inflación / USD: <strong id="lblMcShock">15%</strong></label>
+                                <input type="range" id="mcShock" min="0" max="60" value="15" oninput="document.getElementById('lblMcShock').textContent=this.value+'%'">
+                            </div>
+                            <div class="form-group">
+                                <label>Morosidad Cobranza: <strong id="lblMcMora">12%</strong></label>
+                                <input type="range" id="mcMora" min="0" max="50" value="12" oninput="document.getElementById('lblMcMora').textContent=this.value+'%'">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary">⚡ Correr 500 Escenarios Monte Carlo</button>
+                    </form>
+                    <div id="mcResultadoBox" style="margin-top:1rem;"></div>
+                </div>
+            </div>
+
+            <!-- BLOQUE 4: SALA DE DIRECTORIO MULTI-AGENTE IA (CFO vs CCO vs COO) -->
+            <div class="card" style="margin-bottom:1.25rem;">
+                <div class="card-header">
+                    <h4>🏛️ Sala de Directorio Multi-Agente IA (Debate CFO vs. CCO vs. COO)</h4>
+                    <p class="text-muted">Planteá cualquier dilema estratégico: tres ejecutivos virtuales debaten usando las métricas reales de tu empresa y entregan consenso + puntaje de viabilidad.</p>
+                </div>
+                <form onsubmit="debatirSalaDirectorio(event)" style="margin-bottom:0.85rem;">
+                    <div class="ia-input-row">
+                        <input type="text" id="boardroomDilemaInput" placeholder="Ej: ¿Conviene lanzar un 15% de descuento a 45 días para duplicar volumen este trimestre?" required>
+                        <button type="submit" class="btn-primary">🎙️ Convocar Directorio IA</button>
+                    </div>
+                </form>
+                <div class="btn-row" style="margin-bottom:1rem;">
+                    <button type="button" class="btn-outline-sm" style="width:auto;" data-dec-preset="¿Conviene otorgar 15% de descuento con pago a 45 días para captar grandes cuentas?">💡 Descuento 15% a 45 días</button>
+                    <button type="button" class="btn-outline-sm" style="width:auto;" data-dec-preset="¿Debemos invertir caja actual en stock anticipado para cubrirnos de una suba del dólar del 25%?">💡 Stockearse vs Dólar +25%</button>
+                    <button type="button" class="btn-outline-sm" style="width:auto;" data-dec-preset="¿Es momento de contratar 2 nuevos vendedores y abrir una segunda sucursal?">💡 Expandir equipo / sucursal</button>
+                </div>
+                <div id="boardroomResultadoBox">
+                    <div class="text-muted" style="font-size:0.86rem;">Escribí un dilema o elegí un escenario arriba para convocar el debate en vivo del CFO, CCO y COO.</div>
+                </div>
+            </div>
+
+            <!-- BLOQUE 5: DIARIO CORPORATIVO DE DECISIONES (Ed25519) & POST-MORTEM AUTOMÁTICO -->
+            <div class="card">
+                <div class="card-header">
+                    <h4>📜 Diario Corporativo de Decisiones (Sello Ed25519 & Post-Mortem ROI)</h4>
+                    <p class="text-muted">Cada decisión congela los KPIs reales de hoy (baseline) firmados con Ed25519. Luego podés ejecutar el Post-Mortem automático para medir si generó ROI real o desvío.</p>
+                </div>
+                <form id="formDecisionDiario" onsubmit="registrarDecisionEstrategica(event)" style="margin-bottom:1rem;">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Título de la Decisión *</label>
+                            <input type="text" id="decTitulo" required placeholder="Ej: Actualizar lista mayorista +10% con bonificación pronto pago">
+                        </div>
+                        <div class="form-group">
+                            <label>Categoría</label>
+                            <select id="decCategoria">
+                                <option value="PRECIOS">PRECIOS / MÁRGENES</option>
+                                <option value="CREDITO">CRÉDITO / COBRANZAS</option>
+                                <option value="COMPRAS">COMPRAS / PROVEEDORES</option>
+                                <option value="FINANZAS">FINANZAS / LIQUIDEZ</option>
+                                <option value="OPERACIONES">OPERACIONES / PLANTA</option>
+                                <option value="EQUIPO">EQUIPO / RRHH</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Impacto Esperado ($ ARS)</label>
+                            <input type="number" id="decImpacto" value="500000" step="10000" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Responsable</label>
+                            <input type="text" id="decResponsable" placeholder="Ej: Gerencia Comercial / Equipo Ventas">
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0.75rem;">
+                        <label>Hipótesis & Contexto *</label>
+                        <input type="text" id="decHipotesis" required placeholder="¿Por qué tomamos esta decisión y qué métrica esperamos mejorar en 15-30 días?">
+                    </div>
+                    <button type="submit" class="btn-primary">✍️ Sellar Decisión con Ed25519</button>
+                </form>
+
+                <table class="erp-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha / Autor</th>
+                            <th>Decisión & Hipótesis</th>
+                            <th>Meta ($) vs ROI Medido</th>
+                            <th>Estado & Firma</th>
+                            <th>Post-Mortem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaDiarioDecisiones"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 1C. CONSULTOR EXPERTO EN CIENCIAS EMPRESARIALES & MIERP VISION STUDIO / MQL (v4.4) -->
+        <section id="vista-consultor" class="vista-section">
+            <!-- BARRA DE MODOS + ESTADO POOL MULTI-KEY -->
+            <div class="card" style="margin-bottom:1.1rem; padding:0.9rem 1.1rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div class="decision-mode-bar">
+                        <button type="button" id="btnTabConsultorIa" class="decision-mode-btn active" onclick="cambiarTabConsultor('IA')">🎓 Consultor Ciencias Empresariales &amp; Informes</button>
+                        <button type="button" id="btnTabConsultorMql" class="decision-mode-btn" onclick="cambiarTabConsultor('MQL')">🛠️ MiERP Vision Studio (Manual &amp; Fórmulas MQL)</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto; padding:0.4rem 0.7rem;" onclick="refrescarModeloConsultor()">↻ Refrescar MySQL</button>
+                    </div>
+                    <div id="consultorPoolBadge" class="fiscal-pill" style="font-size:0.76rem;">🔑 Pool Gemini: verificando…</div>
+                </div>
+            </div>
+
+            <!-- SUB-PANEL A: CONSULTOR EXPERTO EN CIENCIAS EMPRESARIALES -->
+            <div id="panelConsultorIa">
+                <!-- RADAR PROACTIVO: VENCIMIENTOS, STOCK CRÍTICO Y NOVEDADES -->
+                <div class="card" style="margin-bottom:1.15rem;">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem;">
+                        <div>
+                            <h4>📡 Radar Proactivo del Consultor — Vencimientos, Stock &amp; Novedades</h4>
+                            <p class="text-muted">Vigilancia automática en tiempo real de vencimientos fiscales/CAE/compras, alertas de inventario y hechos relevantes de tu empresa.</p>
+                        </div>
+                        <button type="button" class="btn-primary" style="padding:0.42rem 0.85rem; font-size:0.8rem;" onclick="prepararInformeDesdeRadar()">📝 Preparar Informe con estas Novedades</button>
+                    </div>
+                    <div class="decision-cards-grid">
+                        <div class="decision-action-card urg-ALTA">
+                            <strong style="font-size:0.86rem;">📅 Vencimientos Próximos (<span id="radCountVenc">0</span>)</strong>
+                            <div id="radListaVencimientos" style="font-size:0.79rem; display:flex; flex-direction:column; gap:0.4rem;"></div>
+                        </div>
+                        <div class="decision-action-card urg-MEDIA">
+                            <strong style="font-size:0.86rem;">📦 Stock Crítico &amp; Reposición (<span id="radCountStock">0</span>)</strong>
+                            <div id="radListaStock" style="font-size:0.79rem; display:flex; flex-direction:column; gap:0.4rem;"></div>
+                        </div>
+                        <div class="decision-action-card">
+                            <strong style="font-size:0.86rem;">📣 Novedades de la Empresa (<span id="radCountNov">0</span>)</strong>
+                            <div id="radListaNovedades" style="font-size:0.79rem; display:flex; flex-direction:column; gap:0.4rem;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom:1.25rem;">
+                    <div class="card-header">
+                        <h4>🎓 Consultor Experto en Ciencias Empresariales &amp; Generador de Informes MiERP Vision</h4>
+                        <p class="text-muted">Elegí un marco metodológico profesional (DuPont, FODA + Porter, Pareto, Break-Even, RRHH o Board Memo) o cargá al instante uno de los <strong>4 informes de prueba funcionales</strong> con gráficos interactivos listos para descargar en PDF, DOC, XLS o PPS.</p>
+                    </div>
+
+                    <div style="background:rgba(56,189,248,0.08); border:1px dashed rgba(56,189,248,0.4); border-radius:8px; padding:0.65rem 0.85rem; margin-bottom:0.85rem;">
+                        <small style="color:var(--accent); font-weight:600; display:block; margin-bottom:0.45rem;">🎯 Informes y Gráficos de Prueba Instantáneos (100% reales desde MySQL, &lt; 20 ms):</small>
+                        <div class="btn-row">
+                            <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-cons-demo="DEMO_360">📊 Demo 1: Radiografía 360°</button>
+                            <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-cons-demo="DEMO_FINANCIERO">💰 Demo 2: Financiero &amp; Cartera</button>
+                            <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-cons-demo="DEMO_OPERACIONES">📦 Demo 3: Stock, Precios &amp; Márgenes</button>
+                            <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-cons-demo="DEMO_EQUIPO_PROYECTOS">👥 Demo 4: RRHH &amp; Proyectos</button>
+                        </div>
+                    </div>
+
+                    <form onsubmit="consultarConsultorEmpresarial(event)" style="margin-bottom:0.85rem;">
+                        <div class="form-grid" style="margin-bottom:0.65rem;">
+                            <div class="form-group">
+                                <label>Tipo de Informe (Ciencias Empresariales)</label>
+                                <select id="consultorTipoInforme">
+                                    <option value="DIAGNOSTICO_INTEGRAL">📊 Diagnóstico Empresarial Integral 360°</option>
+                                    <option value="FINANCIERO_DUPONT">💰 Informe Financiero (Liquidez, DSO/DPO &amp; DuPont)</option>
+                                    <option value="ESTRATEGICO_FODA_PORTER">♟️ Informe Estratégico (FODA, 5 Fuerzas Porter &amp; BCG)</option>
+                                    <option value="COMERCIAL_UNIT_ECONOMICS">📈 Informe Comercial (Pareto 80/20, Pricing &amp; Crédito)</option>
+                                    <option value="OPERACIONES_INVENTARIO">🏭 Informe Operaciones, Stock &amp; Punto de Equilibrio</option>
+                                    <option value="RRHH_PRODUCTIVIDAD">👥 Informe Capital Humano &amp; Productividad Laboral</option>
+                                    <option value="DIRECTORIO_INVERSORES">🏛️ Board Memo — Informe Directorio / Inversores</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Cantidad de Gráficos BI</label>
+                                <select id="consultorMaxGraficos">
+                                    <option value="2">2 Gráficos BI</option>
+                                    <option value="3" selected>3 Gráficos BI</option>
+                                    <option value="4">4 Gráficos BI</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="ia-input-row">
+                            <input type="text" id="consultorPreguntaInput" placeholder="Ej: Redactá un informe financiero con liquidez, DSO y punto de equilibrio, y generame gráficos de evolución, clientes y márgenes...">
+                            <button type="submit" class="btn-primary">✨ Generar Informe &amp; Gráficos</button>
+                        </div>
+                    </form>
+
+                    <div class="btn-row" style="margin-bottom:0.75rem;">
+                        <button type="button" class="btn-outline-sm" style="width:auto;" data-cons-preset="Elaborá un informe financiero completo evaluando liquidez corriente, prueba ácida, DSO, ciclo de caja y evolución mensual" data-cons-tipo="FINANCIERO_DUPONT">💰 Informe Financiero</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto;" data-cons-preset="Hacé un análisis FODA y Matriz BCG con nuestros productos, clientes y márgenes reales" data-cons-tipo="ESTRATEGICO_FODA_PORTER">♟️ FODA + Porter + BCG</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto;" data-cons-preset="Analizá el punto de equilibrio mensual, capital inmovilizado en stock y quiebres críticos de inventario" data-cons-tipo="OPERACIONES_INVENTARIO">🏭 Break-Even &amp; Stock</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto;" data-cons-preset="Redactá un Board Memo para directorio e inversores resumiendo solvencia, riesgos y plan 30/60/90 días" data-cons-tipo="DIRECTORIO_INVERSORES">🏛️ Board Memo Directorio</button>
+                        <button type="button" class="btn-outline-sm" style="width:auto;" data-cons-preset="Evaluá la productividad por empleado, incidencia salarial sobre ventas y rentabilidad de proyectos" data-cons-tipo="RRHH_PRODUCTIVIDAD">👥 Productividad RRHH</button>
+                    </div>
+
+                    <div id="consultorDatasetsBar" style="display:flex; gap:0.35rem; flex-wrap:wrap; align-items:center; margin-top:0.35rem;">
+                        <small class="text-muted">Registros vivos para graficar:</small>
+                    </div>
+                </div>
+
+                <!-- REPORTE DEL CONSULTOR EJECUTIVO -->
+                <div id="consultorDiagnosticoCard" class="card" style="margin-bottom:1.25rem; display:none;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+                        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                            <h4 id="consultorTituloInforme" style="margin:0;">📋 Diagnóstico Ejecutivo de Situación</h4>
+                            <span id="consultorSemaforoPill" class="pill-success">SALUDABLE</span>
+                            <strong id="consultorPuntajeBadge" class="text-accent">-- / 100</strong>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                            <small id="consultorMotorMeta" class="text-muted" style="margin-right:0.35rem;"></small>
+                            <button type="button" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem;" onclick="imprimirInformeConsultor()">📄 PDF</button>
+                            <button type="button" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem;" onclick="descargarInformeFormato('DOC')">📝 Word (.doc)</button>
+                            <button type="button" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem;" onclick="descargarInformeFormato('XLS')">📊 Excel (.xls)</button>
+                            <button type="button" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem;" onclick="descargarInformeFormato('PPS')">📽️ PowerPoint (.pps)</button>
+                        </div>
+                    </div>
+                    <div id="consultorKpiStrip" class="kpi-grid" style="margin-bottom:0.9rem;"></div>
+                    <div id="consultorTextoDiagnostico" style="background:rgba(56,189,248,0.08); border:1px solid var(--border-color); border-radius:10px; padding:0.9rem 1rem; font-size:0.9rem; margin-bottom:0.9rem;"></div>
+                    <div id="consultorSeccionesGrid" class="decision-cards-grid" style="margin-bottom:0.95rem;"></div>
+                    <div class="grid-2-cols">
+                        <div>
+                            <strong style="font-size:0.82rem; color:var(--accent);">🔎 Hallazgos Clave Cuantificados</strong>
+                            <ul id="consultorHallazgosList" style="padding-left:1.2rem; font-size:0.83rem; color:var(--text-muted); margin-top:0.4rem;"></ul>
+                        </div>
+                        <div>
+                            <strong style="font-size:0.82rem; color:var(--success);">🎯 Plan de Acción Priorizado</strong>
+                            <div id="consultorPlanAccionBox" style="margin-top:0.4rem; display:flex; flex-direction:column; gap:0.4rem;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LIENZO DINÁMICO MIERP VISION STUDIO -->
+                <div id="consultorGraficosGrid" class="pbi-gen-grid"></div>
+            </div>
+
+                <!-- SUB-PANEL B: MIERP VISION STUDIO (MANUAL, RELACIONES & MOTOR MQL) -->
+            <div id="panelConsultorMql" style="display:none;">
+                <!-- ESCENARIOS DE PRUEBA FUNCIONALES DEL LABORATORIO MANUAL -->
+                <div class="card" style="margin-bottom:1.15rem; padding:0.85rem 1rem;">
+                    <strong style="font-size:0.84rem; color:var(--accent); display:block; margin-bottom:0.45rem;">🧪 Escenarios de Prueba Funcionales — MiERP Vision Studio &amp; MQL (1 clic):</strong>
+                    <div class="btn-row">
+                        <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-manual-demo="STOCK_DEPOSITO">📊 Stock Valorizado (Costo vs Venta) por Depósito</button>
+                        <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-manual-demo="VENTAS_IVA_RELATED">🍩 Facturas A por Condición IVA (Cruce Relacional)</button>
+                        <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-manual-demo="MQL_PARTICIPACION">🧮 Fórmula MQL: % Participación Clientes (100%)</button>
+                        <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" data-manual-demo="MATRIZ_VENTAS">🔢 Matriz Dinámica 2D: Clientes × Tipo Comprobante</button>
+                    </div>
+                </div>
+
+                <!-- 1. MODELO RELACIONAL ESTRELLA + CREADOR DE RELACIONES PERSONALIZADAS -->
+                <div class="card" style="margin-bottom:1.15rem;">
+                    <div class="card-header">
+                        <h4>🕸️ Modelo Relacional MiERP Vision (Vista Modelo + Relaciones Personalizadas ⇄)</h4>
+                        <p class="text-muted">Relaciones activas entre tablas. Podés crear relaciones nuevas unidireccionales o bidireccionales para cruzar columnas con <code>RELATED(...)</code> y el constructor manual.</p>
+                    </div>
+                    <div id="mqlRelacionesGrid" class="mql-rel-grid" style="margin-bottom:0.75rem;"></div>
+                    <form onsubmit="crearRelacionPersonalizadaBi(event)" style="background:rgba(15,23,42,0.55); border:1px solid var(--border-color); border-radius:8px; padding:0.7rem; margin-bottom:0.75rem;">
+                        <div class="form-grid" style="margin-bottom:0.5rem;">
+                            <div class="form-group">
+                                <label>Tabla Origen</label>
+                                <select id="relTabOrig" onchange="poblarColumnasRelacion('orig')"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Columna Origen</label>
+                                <select id="relColOrig"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Tabla Destino</label>
+                                <select id="relTabDest" onchange="poblarColumnasRelacion('dest')"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Columna Destino</label>
+                                <select id="relColDest"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Cardinalidad / Dirección</label>
+                                <div style="display:flex; gap:0.35rem;">
+                                    <select id="relCard"><option value="N:1">N:1</option><option value="1:N">1:N</option><option value="1:1">1:1</option></select>
+                                    <select id="relDir"><option value="UNIDIRECCIONAL">→ Única</option><option value="BIDIRECCIONAL">⇄ Doble</option></select>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-secondary" style="padding:0.35rem 0.75rem; font-size:0.78rem;">🔗 Crear Relación en el Modelo</button>
+                    </form>
+                    <div id="mqlTablasPills" style="display:flex; gap:0.4rem; flex-wrap:wrap;"></div>
+                </div>
+
+                <!-- 2. CONSTRUCTOR MANUAL DE GRÁFICOS, FILTROS & BÚSQUEDAS -->
+                <div class="grid-2-cols" style="margin-bottom:1.15rem;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🎛️ Constructor Manual de Gráficos &amp; Búsquedas (MiERP Vision Studio)</h4>
+                            <p class="text-muted">Elegí tabla, eje X (incluye columnas relacionadas), medida Y, agregación, filtros y búsqueda libre. Ejecución instantánea en RAM (&lt; 15 ms).</p>
+                        </div>
+                        <form id="formManualBi" onsubmit="ejecutarConstructorManualBi(event)">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>1. Tabla de Registros</label>
+                                    <select id="manTabla" onchange="alCambiarTablaManualBi()"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>2. Eje X / Agrupar por (Dimensión)</label>
+                                    <select id="manDimX"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>3. Medida Eje Y (Valor)</label>
+                                    <select id="manMedY"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>4. Medida Secundaria (Comparativo)</label>
+                                    <select id="manMedSec"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Agregación</label>
+                                    <select id="manAgg">
+                                        <option value="SUM">SUM (Suma)</option>
+                                        <option value="AVG">AVG (Promedio)</option>
+                                        <option value="COUNT">COUNT (Cantidad)</option>
+                                        <option value="MAX">MAX (Máximo)</option>
+                                        <option value="MIN">MIN (Mínimo)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Tipo de Visualización</label>
+                                    <select id="manTipoGrafico">
+                                        <option value="BARRAS_VERTICALES">📊 Barras Verticales</option>
+                                        <option value="BARRAS_HORIZONTALES">↔️ Barras Horizontales</option>
+                                        <option value="DONA">🍩 Dona / Torta</option>
+                                        <option value="LINEA_AREA">📈 Línea / Área</option>
+                                        <option value="COMPARATIVO_DOBLE">⚖️ Comparativo Doble</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Filtrar Campo (Opcional)</label>
+                                    <select id="manFiltroCampo"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Operador / Valor Filtro</label>
+                                    <div style="display:flex; gap:0.35rem;">
+                                        <select id="manFiltroOp" style="max-width:95px;">
+                                            <option value="CONTIENE">Contiene</option>
+                                            <option value="=">=</option>
+                                            <option value="!=">!=</option>
+                                            <option value=">">&gt;</option>
+                                            <option value="<">&lt;</option>
+                                            <option value=">=">&gt;=</option>
+                                            <option value="<=">&lt;=</option>
+                                        </select>
+                                        <input type="text" id="manFiltroVal" placeholder="Ej: FACTURA_A o 500000">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>Búsqueda Libre en Todos los Campos</label>
+                                    <input type="text" id="manBusqueda" placeholder="Buscar cliente, SKU, depósito, período...">
+                                </div>
+                                <div class="form-group">
+                                    <label>Orden y Top N</label>
+                                    <div style="display:flex; gap:0.35rem;">
+                                        <select id="manOrden">
+                                            <option value="DESC">Mayor a Menor</option>
+                                            <option value="ASC">Menor a Mayor</option>
+                                            <option value="LABEL_ASC">Alfabético A-Z</option>
+                                        </select>
+                                        <input type="number" id="manLimite" value="10" min="1" max="30" style="max-width:75px;">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label>Fórmula MQL Opcional (si la completás, reemplaza Eje Y y se evalúa en contexto por cada grupo X)</label>
+                                <input type="text" id="manFormulaMqlOpcional" class="mql-code-input" placeholder="Ej: SUMX(Stock, Stock[Disponible] * RELATED(Productos[Costo]))">
+                            </div>
+                            <div class="btn-row">
+                                <button type="submit" class="btn-primary">⚡ Ejecutar Consulta &amp; Graficar</button>
+                                <button type="button" class="btn-secondary" onclick="limpiarFiltrosManualBi()">🧹 Limpiar Filtros</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- EDITOR DE FÓRMULAS MQL -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h4>🧮 Editor Interactivo de Fórmulas MQL (35+ Funciones Analíticas)</h4>
+                            <p class="text-muted">Motor propio <strong>MiERP Query Language (MQL)</strong>: <code>VAR...RETURN</code>, <code>CALCULATE</code>, <code>ALL</code>, <code>FILTER</code>, <code>RELATED</code>, <code>SUMX</code>/<code>RANKX</code>, <code>SWITCH</code>, <code>MEDIAN</code>/<code>STDEV</code>, <code>TOTALYTD</code>, <code>PREVIOUSMONTH</code>, <code>MOM_GROWTH</code> y <code>CAGR</code>.</p>
+                        </div>
+                        <div id="mqlPlantillasBar" style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.75rem;"></div>
+                        <form onsubmit="evaluarFormulaMqlPlayground(event)">
+                            <div class="form-group" style="margin-bottom:0.65rem;">
+                                <label>Fórmula Analítica MQL *</label>
+                                <textarea id="mqlFormulaInput" rows="3" class="mql-code-input" required placeholder="DIVIDE(SUM(Ventas[Neto]) - SUM(Compras[Total]), SUM(Ventas[Neto]), 0) * 100"></textarea>
+                            </div>
+                            <div class="form-grid" style="margin-bottom:0.65rem;">
+                                <div class="form-group">
+                                    <label>Desglosar en Gráfico por Tabla</label>
+                                    <select id="mqlTablaDesglose" onchange="poblarDimensionesMqlDesglose()"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Dimensión de Desglose</label>
+                                    <select id="mqlDimDesglose"></select>
+                                </div>
+                            </div>
+                            <div class="btn-row">
+                                <button type="submit" class="btn-primary">▶️ Evaluar MQL &amp; Graficar</button>
+                                <button type="button" class="btn-secondary" onclick="guardarMedidaMqlEnSesion()">📌 Guardar Medida</button>
+                            </div>
+                        </form>
+                        <div id="mqlResultadoBox" style="margin-top:0.85rem;"></div>
+                        <div id="mqlMedidasGuardadasBox" style="margin-top:0.75rem;"></div>
+                    </div>
+                </div>
+
+                <!-- 3. MATRIZ DINÁMICA 2D (VISUAL MATRIX MIERP VISION: FILAS × COLUMNAS) -->
+                <div class="card" style="margin-bottom:1.15rem;">
+                    <div class="card-header">
+                        <h4>🔢 Matriz / Tabla Dinámica 2D (MiERP Vision Matrix — Filas × Columnas)</h4>
+                        <p class="text-muted">Cruzá dos dimensiones en simultáneo (incluye columnas <code>RELATED</code>) con agregación o fórmula MQL en cada celda y totales cruzados automáticos.</p>
+                    </div>
+                    <form onsubmit="ejecutarMatrizPivoteBi(event)" style="margin-bottom:0.8rem;">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Tabla</label>
+                                <select id="matTabla" onchange="alCambiarTablaMatrizBi()"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Eje Filas</label>
+                                <select id="matFilas"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Eje Columnas</label>
+                                <select id="matColumnas"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Medida / Agregación</label>
+                                <div style="display:flex; gap:0.35rem;">
+                                    <select id="matMedida"></select>
+                                    <select id="matAgg" style="max-width:90px;"><option value="SUM">SUM</option><option value="AVG">AVG</option><option value="COUNT">COUNT</option><option value="MAX">MAX</option></select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Fórmula MQL Opcional (Celda)</label>
+                                <input type="text" id="matMql" class="mql-code-input" placeholder="Ej: DIVIDE(SUM(Ventas[Total]), CALCULATE(SUM(Ventas[Total]), ALL(Ventas)), 0)*100">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary" style="margin-top:0.5rem;">🔢 Generar Matriz 2D</button>
+                    </form>
+                    <div id="matrizPivoteResultado" style="overflow-x:auto;"></div>
+                </div>
+
+                <!-- RESULTADO VISUAL DEL CONSTRUCTOR MANUAL / MQL + EXPLORADOR DE REGISTROS -->
+                <div id="manualBiResultadoWrap" style="display:none;">
+                    <div class="grid-2-cols" style="margin-bottom:1.15rem;">
+                        <div id="manualBiChartContainer"></div>
+                        <div class="card">
+                            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                                <div>
+                                    <h4>📑 Tabla de Registros Filtrados</h4>
+                                    <p id="manualBiStatsSub" class="text-muted"></p>
+                                </div>
+                                <button type="button" class="btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.76rem;" onclick="exportarTablaManualCsv()">📥 Exportar CSV</button>
+                            </div>
+                            <div style="overflow-x:auto; max-height:310px;">
+                                <table class="erp-table" id="tablaManualBiRegistros"></table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -740,13 +1298,13 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
             </div>
         </section>
 
-        <!-- 14. POWER BI STUDIO MULTIDIMENSIONAL & EVOLUCIÓN 360° -->
+        <!-- 14. MIERP VISION STUDIO MULTIDIMENSIONAL & EVOLUCIÓN 360° -->
         <section id="vista-analitica" class="vista-section">
-            <!-- BARRA DE SLICERS ESTILO POWER BI -->
+            <!-- BARRA DE SLICERS MIERP VISION -->
             <div class="pbi-slicer-bar">
                 <div class="pbi-slicer">
                     <label for="pbiSlicerEjercicio">📅 Ejercicio Fiscal</label>
-                    <select id="pbiSlicerEjercicio" onchange="recargarCuboPowerBi()">
+                    <select id="pbiSlicerEjercicio" onchange="recargarCuboVision()">
                         <option value="TODOS">Todos los Ejercicios</option>
                         <option value="2026" selected>Ejercicio 2026</option>
                         <option value="2025">Ejercicio 2025</option>
@@ -754,7 +1312,7 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
                 </div>
                 <div class="pbi-slicer">
                     <label for="pbiSlicerTipoProd">📦 Categoría Artículo</label>
-                    <select id="pbiSlicerTipoProd" onchange="recargarCuboPowerBi()">
+                    <select id="pbiSlicerTipoProd" onchange="recargarCuboVision()">
                         <option value="TODOS">Todas las Categorías</option>
                         <option value="MERCADERIA">Mercadería Reventa</option>
                         <option value="INSUMO">Materia Prima / Insumos</option>
@@ -764,7 +1322,7 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
                 </div>
                 <div class="pbi-slicer">
                     <label for="pbiSlicerIva">🧾 Condición IVA Cliente</label>
-                    <select id="pbiSlicerIva" onchange="recargarCuboPowerBi()">
+                    <select id="pbiSlicerIva" onchange="recargarCuboVision()">
                         <option value="TODOS">Todas las Condiciones</option>
                         <option value="RESPONSABLE_INSCRIPTO">Responsable Inscripto</option>
                         <option value="MONOTRIBUTO">Monotributo</option>
@@ -772,13 +1330,13 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
                     </select>
                 </div>
                 <div class="btn-row">
-                    <button class="btn-secondary" onclick="limpiarSlicersPowerBi()">🔄 Reset Filtros</button>
+                    <button class="btn-secondary" onclick="limpiarSlicersVision()">🔄 Reset Filtros</button>
                     <button class="btn-secondary" onclick="capturarSnapshotMesActual()">📸 Snapshot Mes</button>
-                    <button class="btn-primary" onclick="descargarCsvEndpoint('/api/analitica/reporte-ejecutivo-csv', 'powerbi-dataset-mierp.csv')">📥 Exportar CSV</button>
+                    <button class="btn-primary" onclick="descargarCsvEndpoint('/api/analitica/reporte-ejecutivo-csv', 'vision-studio-dataset-mierp.csv')">📥 Exportar CSV</button>
                 </div>
             </div>
 
-            <!-- KPI STRIP EJECUTIVO POWER BI -->
+            <!-- KPI STRIP EJECUTIVO MIERP VISION -->
             <div class="pbi-kpi-strip">
                 <div class="pbi-kpi-card gold">
                     <span class="kpi-label">Facturación Ejercicio</span>
@@ -807,13 +1365,13 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
                 </div>
             </div>
 
-            <!-- PESTAÑAS DE PÁGINAS DE REPORTE (COMO POWER BI) -->
+            <!-- PESTAÑAS DE PÁGINAS DE REPORTE (MIERP VISION STUDIO) -->
             <div class="pbi-tabs-bar">
-                <button class="pbi-tab-btn active" data-pbi-page="ejercicios" onclick="cambiarPaginaPowerBi('ejercicios')">📅 Ejercicios & P&L (YoY)</button>
-                <button class="pbi-tab-btn" data-pbi-page="clientes" onclick="cambiarPaginaPowerBi('clientes')">👥 Análisis por Clientes</button>
-                <button class="pbi-tab-btn" data-pbi-page="productos" onclick="cambiarPaginaPowerBi('productos')">📦 Análisis por Productos</button>
-                <button class="pbi-tab-btn" data-pbi-page="materiaprima" onclick="cambiarPaginaPowerBi('materiaprima')">🧱 Materia Prima, Insumos & BOM</button>
-                <button class="pbi-tab-btn" data-pbi-page="prediccion" onclick="cambiarPaginaPowerBi('prediccion')">🧬 Predicción OLS, Radar 360°, Gemelo & OKRs</button>
+                <button class="pbi-tab-btn active" data-pbi-page="ejercicios" onclick="cambiarPaginaVision('ejercicios')">📅 Ejercicios & P&L (YoY)</button>
+                <button class="pbi-tab-btn" data-pbi-page="clientes" onclick="cambiarPaginaVision('clientes')">👥 Análisis por Clientes</button>
+                <button class="pbi-tab-btn" data-pbi-page="productos" onclick="cambiarPaginaVision('productos')">📦 Análisis por Productos</button>
+                <button class="pbi-tab-btn" data-pbi-page="materiaprima" onclick="cambiarPaginaVision('materiaprima')">🧱 Materia Prima, Insumos & BOM</button>
+                <button class="pbi-tab-btn" data-pbi-page="prediccion" onclick="cambiarPaginaVision('prediccion')">🧬 Predicción OLS, Radar 360°, Gemelo & OKRs</button>
             </div>
 
             <!-- PÁGINA 1: EJERCICIOS & P&L INTERANUAL (YoY) -->
@@ -1175,7 +1733,7 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
             </div>
         </section>
 
-        <!-- TOOLTIP FLOTANTE INTERACTIVO ESTILO POWER BI -->
+        <!-- TOOLTIP FLOTANTE INTERACTIVO MIERP VISION -->
         <div id="pbiTooltip" class="pbi-tooltip"></div>
 
         <!-- 13. SEGURIDAD ZERO-TRUST: BÓVEDA Ed25519, CUATRO OJOS, CONEXIONES ANTI-MITM, WAF, JWT/2FA & LEDGER -->
@@ -1338,6 +1896,6 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
     </div>
 </div>
 
-<script src="app.js?v=3.2"></script>
+<script src="app.js?v=4.5"></script>
 </body>
 </html>
