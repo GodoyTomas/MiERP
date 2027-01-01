@@ -781,6 +781,7 @@
                         <div class="pbi-type-bar">
                             <button type="button" id="btnMapaArg" class="pbi-type-btn active" onclick="cambiarProyeccionMapa('ARG')">🇦🇷 Argentina</button>
                             <button type="button" id="btnMapaGlobal" class="pbi-type-btn" onclick="cambiarProyeccionMapa('GLOBAL')">🌎 Global</button>
+                            <button type="button" id="btnMapaLive" class="pbi-type-btn" onclick="toggleAutoRefreshMapa()" title="Actualizar posiciones automáticamente cada 15s">⚪ En Vivo 15s</button>
                             <button type="button" class="pbi-type-btn" onclick="ajustarZoomMapa(1.3)" title="Acercar">➕</button>
                             <button type="button" class="pbi-type-btn" onclick="ajustarZoomMapa(0.75)" title="Alejar">➖</button>
                             <button type="button" class="pbi-type-btn" onclick="centrarMapaEnvioActual()">🎯 Centrar</button>
@@ -788,13 +789,17 @@
                         </div>
                     </div>
                     <div id="trkMapaContainer" class="trk-map-wrap"></div>
-                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:0.55rem; font-size:0.73rem; color:var(--text-muted);">
-                        <span>🚛 Propio (Verde)</span>
-                        <span>🚚 Tercero (Ámbar)</span>
-                        <span>📦 Correo (Celeste)</span>
-                        <span>✈️ Avión (Arco Violeta)</span>
-                        <span>🚢 Barco (Turquesa)</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-top:0.55rem;">
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; font-size:0.73rem; color:var(--text-muted);">
+                            <span>🚛 Propio (Verde)</span>
+                            <span>🚚 Tercero (Ámbar)</span>
+                            <span>📦 Correo (Celeste)</span>
+                            <span>✈️ Avión (Arco Violeta)</span>
+                            <span>🚢 Barco (Turquesa)</span>
+                        </div>
+                        <button type="button" class="btn-outline-sm" style="width:auto; padding:0.25rem 0.6rem; font-size:0.74rem;" onclick="mostrarConfigTelemetriaGeoTrack()">📡 Conectar GPS Traccar / Webhooks</button>
                     </div>
+                    <div id="trkConfigTelemetriaBox" style="margin-top:0.6rem;"></div>
                 </div>
 
                 <!-- DETALLE, TIMELINE & ACTUALIZACIÓN DE HITO GPS -->
@@ -2098,6 +2103,6 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
     </div>
 </div>
 
-<script src="app.js?v=4.7"></script>
+<script src="app.js?v=4.8"></script>
 </body>
 </html>

@@ -1,6 +1,10 @@
 package com.godoytomas.mierp.modules.tracking;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.godoytomas.mierp.core.security.AntiFraudeService;
 import com.godoytomas.mierp.core.security.BovedaCriptograficaService;
+import com.godoytomas.mierp.core.security.SecurityThreatMonitorService;
 import com.godoytomas.mierp.core.security.TenantContext;
 import com.godoytomas.mierp.core.tenant.Empresa;
 import com.godoytomas.mierp.core.tenant.EmpresaRepository;
@@ -11,8 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -21,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -70,16 +81,31 @@ public class SeguimientoEnvioService {
     private final SeguimientoEnvioRepository envioRepository;
     private final EmpresaRepository empresaRepository;
     private final BovedaCriptograficaService bovedaService;
+    private final SecurityThreatMonitorService threatMonitorService;
+    private final AntiFraudeService antiFraudeService;
+    private final ObjectMapper objectMapper;
     private final String hmacSecret;
+    private final String externalApiUrl;
+    private final String externalApiKey;
 
     public SeguimientoEnvioService(SeguimientoEnvioRepository envioRepository,
                                    EmpresaRepository empresaRepository,
                                    BovedaCriptograficaService bovedaService,
-                                   @Value("${mierp.security.jwt-secret:MiERP-Enterprise-2026-SuperSecret-HMAC-SHA256-Key-ChangeInProd}") String hmacSecret) {
+                                   SecurityThreatMonitorService threatMonitorService,
+                                   AntiFraudeService antiFraudeService,
+                                   ObjectMapper objectMapper,
+                                   @Value("${mierp.security.jwt-secret:MiERP-Enterprise-2026-SuperSecret-HMAC-SHA256-Key-ChangeInProd}") String hmacSecret,
+                                   @Value("${mierp.tracking.external-api-url:}") String externalApiUrl,
+                                   @Value("${mierp.tracking.external-api-key:}") String externalApiKey) {
         this.envioRepository = envioRepository;
         this.empresaRepository = empresaRepository;
         this.bovedaService = bovedaService;
+        this.threatMonitorService = threatMonitorService;
+        this.antiFraudeService = antiFraudeService;
+        this.objectMapper = objectMapper;
         this.hmacSecret = hmacSecret;
+        this.externalApiUrl = externalApiUrl != null ? externalApiUrl.trim() : "";
+        this.externalApiKey = externalApiKey != null ? externalApiKey.trim() : "";
     }
 
     public List<HubGeografico> listarHubsGeograficos() {
@@ -304,6 +330,8 @@ public class SeguimientoEnvioService {
         envio.setDistanciaRestanteKm(distRestante);
         envio.setProgresoPct(progreso);
         envio.setEstado(nuevoEstado);
+        envio.setFuenteUltimaSenal("OPERADOR_MANUAL");
+        envio.setUltimaTelemetriaFecha(ahora);
         envio.setFechaUltimaActualizacion(ahora);
 
         if (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO) {
@@ -374,10 +402,429 @@ public class SeguimientoEnvioService {
     }
 
     // =========================================================================
+    // MODO CHOFER MÓVIL EN VIVO, TELEMETRÍA GPS (TRACCAR/OSMAND) Y WEBHOOKS (v4.8)
+    // =========================================================================
+    public Map<String, Object> obtenerConfigIntegracionTelemetria(Long empresaId) {
+        String claveEmpresa = generarClaveTelemetriaTenant(empresaId);
+        boolean apiExternaActiva = !externalApiUrl.isBlank() && !externalApiKey.isBlank();
+
+        Map<String, Object> cfg = new LinkedHashMap<>();
+        cfg.put("empresaId", empresaId);
+        cfg.put("claveIntegracionHmac", claveEmpresa);
+        cfg.put("urlTelemetriaGpsJson", "/api/seguimiento/telemetria-gps");
+        cfg.put("urlTraccarOsmAndPlantilla",
+                "/api/seguimiento/telemetria-gps?empresaId=" + empresaId
+                        + "&token=" + claveEmpresa
+                        + "&id={PATENTE_O_CODIGO}&lat={lat}&lon={lon}&speed={speed}&batt={batt}");
+        cfg.put("urlWebhookOperador", "/api/seguimiento/webhook-operador/" + empresaId);
+        cfg.put("headerAutenticacion", "X-GeoTrack-Key: " + claveEmpresa);
+        cfg.put("apiExternaConfigurada", apiExternaActiva);
+        cfg.put("apiExternaHost", apiExternaActiva ? extraerHostSeguro(externalApiUrl) : null);
+        cfg.put("notaApiExterna", apiExternaActiva
+                ? "Conector API externa activo (listo para sincronizar correos/AWB/AIS)."
+                : "Para consultar automáticamente correos/aviones/barcos vía API paga (ej. 17TRACK, AfterShip, Correo Argentino, AIS), configurá mierp.tracking.external-api-url y mierp.tracking.external-api-key en application-secret.properties o enviá eventos al Webhook.");
+        return cfg;
+    }
+
+    public Map<String, Object> consultarViajeChofer(String codigoInterno, String tokenChofer) {
+        SeguimientoEnvio envio = validarYRecuperarEnvioChofer(codigoInterno, tokenChofer);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("autorizadoChofer", true);
+        out.put("empresa", envio.getEmpresa().getRazonSocial());
+        out.put("codigoInterno", envio.getCodigoInterno());
+        out.put("codigoCorreo", envio.getCodigoCorreo());
+        out.put("modoTransporte", envio.getModoTransporte() != null ? envio.getModoTransporte().name() : "CORREO");
+        out.put("tipoOperacion", envio.getTipoOperacion().name());
+        out.put("contraparteNombre", envio.getContraparteNombre());
+        out.put("identificadorVehiculo", envio.getIdentificadorVehiculo());
+        out.put("choferOOperador", envio.getChoferOOperador());
+        out.put("descripcionCarga", envio.getDescripcionCarga());
+        out.put("pesoKg", envio.getPesoKg());
+        out.put("origenCiudad", envio.getOrigenCiudad());
+        out.put("destinoCiudad", envio.getDestinoCiudad());
+        out.put("ubicacionActual", envio.getUbicacionActual());
+        out.put("latitudActual", envio.getLatitudActual());
+        out.put("longitudActual", envio.getLongitudActual());
+        out.put("distanciaTotalKm", envio.getDistanciaTotalKm());
+        out.put("distanciaRestanteKm", envio.getDistanciaRestanteKm());
+        out.put("progresoPct", envio.getProgresoPct());
+        out.put("estado", envio.getEstado().name());
+        out.put("velocidadKmh", envio.getVelocidadKmh());
+        out.put("bateriaPct", envio.getBateriaPct());
+        out.put("fuenteUltimaSenal", envio.getFuenteUltimaSenal());
+        out.put("ultimaTelemetriaFecha", envio.getUltimaTelemetriaFecha());
+        out.put("firmaEntregaEd25519", envio.getFirmaEntregaEd25519());
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> recibirPingChofer(String codigoInterno, String tokenChofer, TelemetriaGpsRequest req) {
+        if (req == null) throw new IllegalArgumentException("Datos GPS obligatorios.");
+        SeguimientoEnvio envio = validarYRecuperarEnvioChofer(codigoInterno, tokenChofer);
+        verificarModoBunkerActivo(envio.getEmpresa().getId());
+
+        SeguimientoEnvio actualizado = aplicarActualizacionTelemetria(
+                envio,
+                req.lat(), req.lng(),
+                req.velocidadKmh(), req.bateriaPct(), req.precisionGpsM(),
+                req.ubicacion(), req.estado(), req.descripcion(), req.receptorNombreDni(),
+                "CHOFER_MOVIL_GPS",
+                envio.getChoferOOperador() != null && !envio.getChoferOOperador().isBlank()
+                        ? "CHOFER:" + envio.getChoferOOperador() : "APP_CHOFER"
+        );
+        return construirRespuestaTelemetria(actualizado, "CHOFER_MOVIL_GPS");
+    }
+
+    @Transactional
+    public Map<String, Object> recibirTelemetriaGps(Long empresaIdOpt, String idDispositivoOCodigo,
+                                                    Double lat, Double lng, Double speedKmh, Integer battPct,
+                                                    Double accuracyM, String ubicacion, String estado,
+                                                    String descripcion, String tokenOClave) {
+        if (idDispositivoOCodigo == null || idDispositivoOCodigo.isBlank()) {
+            throw new IllegalArgumentException("Indicá el código interno, código de seguimiento o patente/vehículo (parámetro id).");
+        }
+        if (tokenOClave == null || tokenOClave.isBlank()) {
+            throw new SecurityException("Token de chofer o clave X-GeoTrack-Key obligatoria para telemetría GPS.");
+        }
+        if (lat == null || lng == null) {
+            throw new IllegalArgumentException("Latitud y longitud GPS son obligatorias.");
+        }
+        validarCoord(lat, lng);
+
+        String idClean = idDispositivoOCodigo.trim();
+        SeguimientoEnvio envio = null;
+
+        // Opción 1: Autenticación con clave de empresa (Traccar / OsmAnd / rastreador satelital de flota)
+        if (empresaIdOpt != null) {
+            if (verificarClaveTelemetriaTenant(empresaIdOpt, tokenOClave)) {
+                envio = envioRepository.findByEmpresaIdAndCodigoInternoIgnoreCase(empresaIdOpt, idClean)
+                        .or(() -> envioRepository.findByEmpresaIdAndCodigoCorreoIgnoreCase(empresaIdOpt, idClean))
+                        .or(() -> envioRepository.findFirstByEmpresaIdAndIdentificadorVehiculoContainingIgnoreCaseOrderByFechaUltimaActualizacionDesc(empresaIdOpt, idClean))
+                        .orElseThrow(() -> new RecursoNoEncontradoException(
+                                "No existe envío activo para id/patente '" + idClean + "' en empresa #" + empresaIdOpt));
+            }
+        }
+
+        // Opción 2: Autenticación con token firmado individual del envío (tokenChofer)
+        if (envio == null) {
+            Optional<SeguimientoEnvio> cand = envioRepository.findByCodigoInternoIgnoreCase(idClean);
+            if (cand.isPresent() && verificarTokenChofer(cand.get().getEmpresa().getId(), cand.get().getCodigoInterno(), tokenOClave)) {
+                envio = cand.get();
+            }
+        }
+
+        if (envio == null) {
+            throw new SecurityException("Clave de telemetría GPS o token de chofer inválido.");
+        }
+
+        verificarModoBunkerActivo(envio.getEmpresa().getId());
+        SeguimientoEnvio actualizado = aplicarActualizacionTelemetria(
+                envio, lat, lng, speedKmh, battPct, accuracyM,
+                ubicacion, estado, descripcion, null,
+                "TELEMETRIA_GPS", "TRACKER:" + trunc(idClean, 40)
+        );
+        return construirRespuestaTelemetria(actualizado, "TELEMETRIA_GPS");
+    }
+
+    @Transactional
+    public Map<String, Object> recibirWebhookOperadorExterno(Long empresaId, String claveHeader, String claveQuery,
+                                                             WebhookOperadorRequest req) {
+        if (req == null) throw new IllegalArgumentException("Payload de webhook obligatorio.");
+        String clave = (claveHeader != null && !claveHeader.isBlank()) ? claveHeader.trim()
+                : (claveQuery != null ? claveQuery.trim() : "");
+        if (!verificarClaveTelemetriaTenant(empresaId, clave)) {
+            throw new SecurityException("Clave HMAC de webhook de operador inválida (X-GeoTrack-Key).");
+        }
+        verificarModoBunkerActivo(empresaId);
+
+        String codBusq = req.codigoCorreo() != null && !req.codigoCorreo().isBlank()
+                ? req.codigoCorreo().trim()
+                : (req.codigoInterno() != null ? req.codigoInterno().trim() : "");
+        if (codBusq.isBlank()) {
+            throw new IllegalArgumentException("El webhook debe incluir codigoCorreo (o codigoInterno).");
+        }
+
+        SeguimientoEnvio envio = envioRepository.findByEmpresaIdAndCodigoCorreoIgnoreCase(empresaId, codBusq)
+                .or(() -> envioRepository.findByEmpresaIdAndCodigoInternoIgnoreCase(empresaId, codBusq))
+                .orElseThrow(() -> new RecursoNoEncontradoException("Envío no encontrado para tracking: " + codBusq));
+
+        String estadoNorm = normalizarEstadoExterno(req.estado());
+        Double lat = req.lat();
+        Double lng = req.lng();
+        String ubic = req.ubicacion();
+        if ((lat == null || lng == null) && ubic != null && !ubic.isBlank()) {
+            HubGeografico hub = resolverCoordenadas(ubic, null, null, envio.getUbicacionActual());
+            lat = hub.lat();
+            lng = hub.lng();
+            ubic = hub.nombre();
+        } else if (lat == null || lng == null) {
+            lat = "ENTREGADO".equals(estadoNorm) ? envio.getDestinoLat() : envio.getLatitudActual();
+            lng = "ENTREGADO".equals(estadoNorm) ? envio.getDestinoLng() : envio.getLongitudActual();
+            if (ubic == null || ubic.isBlank()) {
+                ubic = "ENTREGADO".equals(estadoNorm) ? envio.getDestinoCiudad() : envio.getUbicacionActual();
+            }
+        }
+
+        String operador = req.operador() != null && !req.operador().isBlank()
+                ? req.operador().trim().toUpperCase(Locale.ROOT) : envio.getCorreoOperador();
+        String desc = req.descripcion() != null && !req.descripcion().isBlank()
+                ? "[" + operador + " Webhook] " + req.descripcion().trim()
+                : "Actualización automática recibida desde webhook de " + operador + ".";
+
+        SeguimientoEnvio actualizado = aplicarActualizacionTelemetria(
+                envio, lat, lng, null, null, null,
+                ubic, estadoNorm, desc, req.receptorNombreDni(),
+                "WEBHOOK_OPERADOR", "WEBHOOK:" + trunc(operador, 40)
+        );
+        return construirRespuestaTelemetria(actualizado, "WEBHOOK_OPERADOR");
+    }
+
+    @Transactional
+    public Map<String, Object> sincronizarConApiExterna(Long empresaId, Long envioId) {
+        SeguimientoEnvio envio = envioRepository.findById(envioId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Seguimiento no encontrado: #" + envioId));
+        if (!envio.getEmpresa().getId().equals(empresaId)) {
+            throw new IllegalArgumentException("El envío no pertenece a la empresa activa.");
+        }
+
+        if (externalApiUrl.isBlank() || externalApiKey.isBlank()) {
+            Map<String, Object> cfg = obtenerConfigIntegracionTelemetria(empresaId);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("sincronizado", false);
+            out.put("configurado", false);
+            out.put("mensaje", "No hay API Key paga de proveedor externo configurada todavía. Podés actualizar en vivo usando el Modo Chofer Móvil, Traccar/OsmAnd GPS o enviando eventos al Webhook de tu empresa.");
+            out.put("urlModoChofer", "/chofer.html?codigo=" + envio.getCodigoInterno() + "&token=" + generarTokenChofer(empresaId, envio.getCodigoInterno()));
+            out.put("urlWebhookEmpresa", cfg.get("urlWebhookOperador"));
+            out.put("headerAutenticacion", cfg.get("headerAutenticacion"));
+            return out;
+        }
+
+        antiFraudeService.validarUrlWebhookSegura(empresaId, externalApiUrl);
+        String sep = externalApiUrl.contains("?") ? "&" : "?";
+        String fullUrl = externalApiUrl + sep
+                + "tracking=" + URLEncoder.encode(envio.getCodigoCorreo(), StandardCharsets.UTF_8)
+                + "&carrier=" + URLEncoder.encode(envio.getCorreoOperador(), StandardCharsets.UTF_8);
+
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(6))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+            HttpRequest httpReq = HttpRequest.newBuilder()
+                    .uri(URI.create(fullUrl))
+                    .timeout(Duration.ofSeconds(8))
+                    .header("Accept", "application/json")
+                    .header("Authorization", "Bearer " + externalApiKey)
+                    .header("X-API-Key", externalApiKey)
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = client.send(httpReq, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new IllegalStateException("El proveedor externo respondió HTTP " + resp.statusCode());
+            }
+
+            JsonNode root = objectMapper.readTree(resp.body());
+            String ubic = root.path("ubicacion").asText(root.path("location").asText(""));
+            String est = normalizarEstadoExterno(root.path("estado").asText(root.path("status").asText("EN_TRANSITO")));
+            String desc = root.path("descripcion").asText(root.path("message").asText("Sincronizado automáticamente con API externa."));
+            Double lat = root.has("lat") && root.get("lat").isNumber() ? root.get("lat").asDouble() : null;
+            Double lng = root.has("lng") && root.get("lng").isNumber() ? root.get("lng").asDouble()
+                    : (root.has("lon") && root.get("lon").isNumber() ? root.get("lon").asDouble() : null);
+
+            if (lat == null || lng == null) {
+                HubGeografico h = resolverCoordenadas(ubic, null, null, envio.getUbicacionActual());
+                lat = h.lat();
+                lng = h.lng();
+                if (ubic.isBlank()) ubic = h.nombre();
+            }
+
+            SeguimientoEnvio act = aplicarActualizacionTelemetria(
+                    envio, lat, lng, null, null, null,
+                    ubic, est, desc, null, "API_EXTERNA", "SYNC_API"
+            );
+            Map<String, Object> out = construirRespuestaTelemetria(act, "API_EXTERNA");
+            out.put("sincronizado", true);
+            out.put("configurado", true);
+            return out;
+        } catch (Exception ex) {
+            throw new IllegalStateException("No se pudo sincronizar con la API externa: " + ex.getMessage());
+        }
+    }
+
+    private SeguimientoEnvio aplicarActualizacionTelemetria(SeguimientoEnvio envio,
+                                                            Double lat, Double lng,
+                                                            Double speedKmh, Integer battPct, Double accuracyM,
+                                                            String ubicacionRaw, String estadoRaw,
+                                                            String descripcionRaw, String receptorRaw,
+                                                            String fuente, String actor) {
+        LocalDateTime ahora = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        SeguimientoEnvio.EstadoEnvio nuevoEstado = estadoRaw != null && !estadoRaw.isBlank()
+                ? resolverEstado(estadoRaw, envio.getEstado())
+                : (envio.getEstado() == SeguimientoEnvio.EstadoEnvio.PREPARANDO || envio.getEstado() == SeguimientoEnvio.EstadoEnvio.DESPACHADO_CORREO
+                ? SeguimientoEnvio.EstadoEnvio.EN_TRANSITO : envio.getEstado());
+
+        double latFinal = lat != null ? lat : (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO ? envio.getDestinoLat() : envio.getLatitudActual());
+        double lngFinal = lng != null ? lng : (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO ? envio.getDestinoLng() : envio.getLongitudActual());
+        validarCoord(latFinal, lngFinal);
+
+        String ubicFinal;
+        if (ubicacionRaw != null && !ubicacionRaw.isBlank()) {
+            ubicFinal = trunc(ubicacionRaw.trim(), 140);
+        } else if (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO) {
+            ubicFinal = envio.getDestinoCiudad();
+        } else {
+            ubicFinal = resolverEtiquetaCercana(latFinal, lngFinal);
+        }
+
+        double distRestante = nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO
+                ? 0.0
+                : round1(haversineKm(latFinal, lngFinal, envio.getDestinoLat(), envio.getDestinoLng()));
+
+        int progreso;
+        if (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO) {
+            progreso = 100;
+        } else if (envio.getDistanciaTotalKm() > 1.0) {
+            double ratio = Math.max(0.0, Math.min(0.96, 1.0 - (distRestante / envio.getDistanciaTotalKm())));
+            progreso = Math.max(10, (int) Math.round(15 + ratio * 80));
+        } else {
+            progreso = nuevoEstado == SeguimientoEnvio.EstadoEnvio.EN_DISTRIBUCION_ULTIMA_MILLA ? 85 : 55;
+        }
+
+        boolean cambioEstado = envio.getEstado() != nuevoEstado;
+        boolean tieneNota = descripcionRaw != null && !descripcionRaw.isBlank();
+        EventoSeguimientoEnvio ultimoEv = envio.getEventos().isEmpty() ? null : envio.getEventos().get(envio.getEventos().size() - 1);
+        double distDesdeUltimo = ultimoEv == null ? 999.0 : haversineKm(ultimoEv.getLatitud(), ultimoEv.getLongitud(), latFinal, lngFinal);
+        boolean pasoTiempo = ultimoEv == null || ultimoEv.getFechaHora() == null
+                || ChronoUnit.MINUTES.between(ultimoEv.getFechaHora(), ahora) >= 10;
+
+        envio.setUbicacionActual(ubicFinal);
+        envio.setLatitudActual(latFinal);
+        envio.setLongitudActual(lngFinal);
+        envio.setDistanciaRestanteKm(distRestante);
+        envio.setProgresoPct(progreso);
+        envio.setEstado(nuevoEstado);
+        envio.setFuenteUltimaSenal(trunc(fuente, 40));
+        envio.setUltimaTelemetriaFecha(ahora);
+        envio.setFechaUltimaActualizacion(ahora);
+        if (speedKmh != null && Double.isFinite(speedKmh) && speedKmh >= 0 && speedKmh <= 1200) {
+            envio.setVelocidadKmh(round1(speedKmh));
+        }
+        if (battPct != null && battPct >= 0 && battPct <= 100) {
+            envio.setBateriaPct(battPct);
+        }
+        if (accuracyM != null && Double.isFinite(accuracyM) && accuracyM >= 0) {
+            envio.setPrecisionGpsM(round1(accuracyM));
+        }
+
+        if (nuevoEstado == SeguimientoEnvio.EstadoEnvio.ENTREGADO) {
+            String rec = (receptorRaw != null && !receptorRaw.isBlank())
+                    ? trunc(receptorRaw.trim(), 120) : "Receptor verificado en destino";
+            envio.setReceptorNombreDni(rec);
+            String payload = envio.getEmpresa().getId() + "|TRACK_POD|" + envio.getCodigoInterno() + "|"
+                    + envio.getCodigoCorreo() + "|" + rec + "|" + ahora;
+            envio.setFirmaEntregaEd25519(bovedaService.firmarEd25519(payload));
+        }
+
+        // Registrar hito en timeline si cambió estado, se movió >= 2 km, pasaron >= 10 min o trae nota explícita
+        if (cambioEstado || distDesdeUltimo >= 2.0 || pasoTiempo || tieneNota) {
+            String speedInfo = envio.getVelocidadKmh() != null ? " · " + envio.getVelocidadKmh() + " km/h" : "";
+            String desc = tieneNota
+                    ? trunc(descripcionRaw.trim(), 320)
+                    : "Posición GPS en vivo (" + fuente + ") en " + ubicFinal + speedInfo + ".";
+            envio.getEventos().add(EventoSeguimientoEnvio.builder()
+                    .seguimiento(envio)
+                    .ubicacion(ubicFinal)
+                    .latitud(latFinal)
+                    .longitud(lngFinal)
+                    .estado(nuevoEstado)
+                    .descripcion(desc)
+                    .usuarioRegistro(trunc(actor, 100))
+                    .fechaHora(ahora)
+                    .build());
+        }
+
+        return envioRepository.save(envio);
+    }
+
+    private Map<String, Object> construirRespuestaTelemetria(SeguimientoEnvio e, String fuente) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        r.put("fuente", fuente);
+        r.put("codigoInterno", e.getCodigoInterno());
+        r.put("estado", e.getEstado().name());
+        r.put("ubicacionActual", e.getUbicacionActual());
+        r.put("latitudActual", e.getLatitudActual());
+        r.put("longitudActual", e.getLongitudActual());
+        r.put("distanciaRestanteKm", e.getDistanciaRestanteKm());
+        r.put("progresoPct", e.getProgresoPct());
+        r.put("velocidadKmh", e.getVelocidadKmh());
+        r.put("bateriaPct", e.getBateriaPct());
+        r.put("ultimaTelemetriaFecha", e.getUltimaTelemetriaFecha());
+        r.put("firmaEntregaEd25519", e.getFirmaEntregaEd25519());
+        return r;
+    }
+
+    private SeguimientoEnvio validarYRecuperarEnvioChofer(String codigoInterno, String tokenChofer) {
+        if (codigoInterno == null || codigoInterno.isBlank() || tokenChofer == null || tokenChofer.isBlank()) {
+            throw new SecurityException("Código de viaje y token firmado de chofer obligatorios.");
+        }
+        SeguimientoEnvio envio = envioRepository.findByCodigoInternoIgnoreCase(codigoInterno.trim())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Viaje no encontrado: " + codigoInterno));
+        if (!verificarTokenChofer(envio.getEmpresa().getId(), envio.getCodigoInterno(), tokenChofer)) {
+            throw new SecurityException("Token de chofer inválido o adulterado.");
+        }
+        return envio;
+    }
+
+    private void verificarModoBunkerActivo(Long empresaId) {
+        if (threatMonitorService.estaEnModoBunker(empresaId)) {
+            throw new SecurityException("MODO BÚNKER ACTIVO: actualizaciones de telemetría temporalmente congeladas.");
+        }
+    }
+
+    private String resolverEtiquetaCercana(double lat, double lng) {
+        HubGeografico masCercano = null;
+        double minKm = Double.MAX_VALUE;
+        for (HubGeografico h : HUBS_MULTIMODALES) {
+            double d = haversineKm(lat, lng, h.lat(), h.lng());
+            if (d < minKm) {
+                minKm = d;
+                masCercano = h;
+            }
+        }
+        if (masCercano != null && minKm <= 22.0) {
+            return minKm <= 5.0 ? masCercano.nombre() + " (GPS)" : "Cerca de " + masCercano.nombre() + " (" + round1(minKm) + " km)";
+        }
+        return "En ruta GPS (" + round2(lat) + ", " + round2(lng) + ")";
+    }
+
+    private String normalizarEstadoExterno(String raw) {
+        if (raw == null || raw.isBlank()) return "EN_TRANSITO";
+        String u = raw.trim().toUpperCase(Locale.ROOT);
+        if (u.contains("OUT_FOR") || u.contains("LAST_MILE") || u.contains("REPARTO") || u.contains("DISTRIB")) {
+            return "EN_DISTRIBUCION_ULTIMA_MILLA";
+        }
+        if (u.contains("DELIVER") || u.contains("ENTREG")) return "ENTREGADO";
+        if (u.contains("DELAY") || u.contains("EXCEP") || u.contains("DEMOR") || u.contains("HOLD")) return "DEMORADO";
+        if (u.contains("PICKUP") || u.contains("DESPACH") || u.contains("DISPATCH")) return "DESPACHADO_CORREO";
+        if (u.contains("PREP") || u.contains("INFO_REC")) return "PREPARANDO";
+        return "EN_TRANSITO";
+    }
+
+    private String extraerHostSeguro(String url) {
+        try {
+            return URI.create(url).getHost();
+        } catch (Exception ex) {
+            return "configurado";
+        }
+    }
+
+    // =========================================================================
     // HELPERS GEOGRÁFICOS, MODALES Y CRIPTOGRÁFICOS
     // =========================================================================
     private Map<String, Object> mapearEnvioConEnlace(SeguimientoEnvio e) {
-        String token = generarTokenPublico(e.getEmpresa().getId(), e.getCodigoInterno());
+        String tokenPub = generarTokenPublico(e.getEmpresa().getId(), e.getCodigoInterno());
+        String tokenChofer = generarTokenChofer(e.getEmpresa().getId(), e.getCodigoInterno());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", e.getId());
         m.put("codigoInterno", e.getCodigoInterno());
@@ -393,6 +840,11 @@ public class SeguimientoEnvioService {
         m.put("descripcionCarga", e.getDescripcionCarga());
         m.put("pesoKg", e.getPesoKg());
         m.put("volumenM3", e.getVolumenM3());
+        m.put("velocidadKmh", e.getVelocidadKmh());
+        m.put("bateriaPct", e.getBateriaPct());
+        m.put("precisionGpsM", e.getPrecisionGpsM());
+        m.put("fuenteUltimaSenal", e.getFuenteUltimaSenal());
+        m.put("ultimaTelemetriaFecha", e.getUltimaTelemetriaFecha());
         m.put("urlSeguimientoCorreo", e.getUrlSeguimientoCorreo());
         m.put("origenCiudad", e.getOrigenCiudad());
         m.put("origenLat", e.getOrigenLat());
@@ -412,7 +864,8 @@ public class SeguimientoEnvioService {
         m.put("firmaEntregaEd25519", e.getFirmaEntregaEd25519());
         m.put("fechaCreacion", e.getFechaCreacion());
         m.put("fechaUltimaActualizacion", e.getFechaUltimaActualizacion());
-        m.put("urlPublicaSeguimiento", "/api/seguimiento/publico/" + e.getCodigoInterno() + "?token=" + token);
+        m.put("urlPublicaSeguimiento", "/api/seguimiento/publico/" + e.getCodigoInterno() + "?token=" + tokenPub);
+        m.put("urlModoChofer", "/chofer.html?codigo=" + e.getCodigoInterno() + "&token=" + tokenChofer);
         m.put("eventos", e.getEventos());
         return m;
     }
@@ -499,13 +952,37 @@ public class SeguimientoEnvioService {
     }
 
     public String generarTokenPublico(Long empresaId, String codigoInterno) {
+        return firmarHmacHex("MIERP-GEOTRACK-V1|" + empresaId + "|" + codigoInterno.toUpperCase(Locale.ROOT), 32);
+    }
+
+    public String generarTokenChofer(Long empresaId, String codigoInterno) {
+        return firmarHmacHex("MIERP-GEOTRACK-CHOFER-V1|" + empresaId + "|" + codigoInterno.toUpperCase(Locale.ROOT), 32);
+    }
+
+    public String generarClaveTelemetriaTenant(Long empresaId) {
+        return firmarHmacHex("MIERP-GEOTRACK-TENANT-KEY-V1|" + empresaId, 36);
+    }
+
+    private boolean verificarTokenChofer(Long empresaId, String codigoInterno, String token) {
+        if (token == null || token.isBlank()) return false;
+        String esperado = generarTokenChofer(empresaId, codigoInterno);
+        return MessageDigest.isEqual(esperado.getBytes(StandardCharsets.UTF_8), token.trim().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private boolean verificarClaveTelemetriaTenant(Long empresaId, String clave) {
+        if (empresaId == null || clave == null || clave.isBlank()) return false;
+        String esperado = generarClaveTelemetriaTenant(empresaId);
+        return MessageDigest.isEqual(esperado.getBytes(StandardCharsets.UTF_8), clave.trim().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String firmarHmacHex(String msg, int len) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(hmacSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] sig = mac.doFinal(("MIERP-GEOTRACK-V1|" + empresaId + "|" + codigoInterno.toUpperCase(Locale.ROOT)).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(sig).substring(0, 32);
+            byte[] sig = mac.doFinal(msg.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(sig).substring(0, len);
         } catch (Exception ex) {
-            throw new IllegalStateException("Error generando token HMAC de seguimiento.", ex);
+            throw new IllegalStateException("Error generando firma HMAC de seguimiento.", ex);
         }
     }
 
@@ -575,6 +1052,32 @@ public class SeguimientoEnvioService {
             Double latitud,
             Double longitud,
             String estado,
+            String descripcion,
+            String receptorNombreDni
+    ) {}
+
+    public record TelemetriaGpsRequest(
+            Long empresaId,
+            String id,
+            Double lat,
+            Double lng,
+            Double velocidadKmh,
+            Integer bateriaPct,
+            Double precisionGpsM,
+            String ubicacion,
+            String estado,
+            String descripcion,
+            String receptorNombreDni
+    ) {}
+
+    public record WebhookOperadorRequest(
+            String codigoCorreo,
+            String codigoInterno,
+            String operador,
+            String estado,
+            String ubicacion,
+            Double lat,
+            Double lng,
             String descripcion,
             String receptorNombreDni
     ) {}

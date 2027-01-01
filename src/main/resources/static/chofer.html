@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>MiERP GeoTrack — Modo Chofer GPS en Vivo</title>
+    <link rel="stylesheet" href="styles.css?v=4.6">
+    <style>
+        body {
+            background: #07111f;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 1rem;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+        }
+        .chofer-shell {
+            width: 100%;
+            max-width: 520px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+        .chofer-card {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 14px;
+            padding: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+        }
+        .chofer-btn-big {
+            width: 100%;
+            padding: 0.95rem 1rem;
+            font-size: 1rem;
+            font-weight: 700;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.1s ease, opacity 0.15s ease;
+        }
+        .chofer-btn-big:active { transform: scale(0.98); }
+        .chofer-btn-start { background: linear-gradient(135deg, #10b981, #059669); color: #04130d; }
+        .chofer-btn-stop { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; }
+        .chofer-btn-ping { background: #1e293b; color: #38bdf8; border: 1px solid #38bdf866; }
+        .chofer-status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            margin-top: 0.65rem;
+        }
+        .chofer-mini-btn {
+            padding: 0.6rem 0.4rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            border-radius: 10px;
+            border: 1px solid #334155;
+            background: #1e293b;
+            color: #e2e8f0;
+            cursor: pointer;
+        }
+        .chofer-log {
+            max-height: 170px;
+            overflow-y: auto;
+            font-size: 0.78rem;
+            background: #07111f;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 0.6rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .chofer-pill-live {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+        .chofer-pill-idle {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            background: rgba(148, 163, 184, 0.15);
+            color: #94a3b8;
+            border: 1px solid #334155;
+        }
+    </style>
+</head>
+<body>
+<main class="chofer-shell">
+    <div class="chofer-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+            <div>
+                <div style="font-size:0.74rem; color:#38bdf8; font-weight:700; letter-spacing:0.04em;">MIERP GEOTRACK · MODO CHOFER</div>
+                <h2 id="chTituloViaje" style="margin:0.2rem 0 0 0; font-size:1.15rem;">Cargando viaje...</h2>
+            </div>
+            <span id="chLiveBadge" class="chofer-pill-idle">● GPS en pausa</span>
+        </div>
+        <div id="chInfoBox" style="margin-top:0.75rem; font-size:0.84rem; line-height:1.45; color:#cbd5e1;"></div>
+        <div class="trk-progress-track" style="margin-top:0.65rem;">
+            <div id="chProgresoFill" class="trk-progress-fill" style="width:0%;"></div>
+        </div>
+        <div class="mc-kpi-strip" style="margin-top:0.55rem;">
+            <div class="mc-kpi-mini"><span>Avance</span><strong id="chKpiPct" class="text-success">0%</strong></div>
+            <div class="mc-kpi-mini"><span>Restan</span><strong id="chKpiKm" class="text-accent">-- km</strong></div>
+            <div class="mc-kpi-mini"><span>Velocidad</span><strong id="chKpiVel">-- km/h</strong></div>
+        </div>
+    </div>
+
+    <div class="chofer-card" id="chPanelControl">
+        <h4 style="margin:0 0 0.65rem 0;">🛰️ Transmisión GPS Automática</h4>
+        <button type="button" id="btnToggleGps" class="chofer-btn-big chofer-btn-start">▶️ Iniciar Transmisión GPS en Vivo (cada 30s)</button>
+        <button type="button" id="btnPingAhora" class="chofer-btn-big chofer-btn-ping" style="margin-top:0.55rem;">📍 Enviar mi Ubicación Ahora</button>
+        <div class="chofer-status-grid">
+            <button type="button" class="chofer-mini-btn" data-ch-estado="EN_TRANSITO">🚛 En Ruta</button>
+            <button type="button" class="chofer-mini-btn" data-ch-estado="EN_DISTRIBUCION_ULTIMA_MILLA">📦 Última Milla</button>
+            <button type="button" class="chofer-mini-btn" data-ch-estado="DEMORADO">⚠️ Demorado</button>
+        </div>
+        <div class="form-group" style="margin-top:0.65rem; margin-bottom:0;">
+            <label for="chNotaRapida" style="font-size:0.78rem;">Nota de ruta (opcional)</label>
+            <input type="text" id="chNotaRapida" placeholder="Ej: Peaje Santa Ana · Sin novedades">
+        </div>
+    </div>
+
+    <div class="chofer-card" id="chPanelEntrega">
+        <h4 style="margin:0 0 0.55rem 0;">✅ Confirmar Entrega en Destino (Firma Ed25519)</h4>
+        <form id="formEntregaChofer">
+            <div class="form-group">
+                <label for="chReceptorDni">Nombre y DNI de quien recibe *</label>
+                <input type="text" id="chReceptorDni" required placeholder="Ej: Juan Pérez · DNI 34.123.456">
+            </div>
+            <div class="form-group">
+                <label for="chNotaEntrega">Observación de entrega</label>
+                <input type="text" id="chNotaEntrega" placeholder="Ej: Descarga completa y remito conformado">
+            </div>
+            <button type="submit" class="chofer-btn-big" style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:#fff;">🔐 Marcar ENTREGADO y Firmar Ed25519</button>
+        </form>
+        <div id="chEntregaConfirmBox" style="margin-top:0.65rem;"></div>
+    </div>
+
+    <div class="chofer-card">
+        <h4 style="margin:0 0 0.5rem 0; font-size:0.86rem;">📡 Bitácora de Señales GPS Enviadas</h4>
+        <div id="chLogBox" class="chofer-log">
+            <div class="text-muted">Esperando inicio de transmisión...</div>
+        </div>
+    </div>
+</main>
+<script src="chofer.js?v=4.8"></script>
+</body>
+</html>

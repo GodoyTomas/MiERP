@@ -166,6 +166,7 @@ let seguimientoFiltroModo = "TODOS";
 let trkMapaProyeccion = "ARG"; // ARG o GLOBAL
 let trkMapaZoom = 1.0;
 let trkMapaCentro = { lat: -30.5, lng: -61.0 };
+let trkAutoRefreshTimer = null;
 let modoBunkerActual = false;
 let posCarrito = [];
 let vistasCargadas = new Set();
@@ -255,6 +256,9 @@ function limpiarEstadoOperativoEnMemoria() {
     seguimientoFiltroTipo = "TODOS";
     seguimientoFiltroModo = "TODOS";
     trkMapaProyeccion = "ARG";
+    detenerAutoRefreshMapa();
+    const cfgBox = document.getElementById("trkConfigTelemetriaBox");
+    if (cfgBox) cfgBox.innerHTML = "";
     posCarrito = [];
     vistasCargadas.clear();
 }
@@ -5310,6 +5314,20 @@ function renderizarDetalleEnvio() {
         ${e.descripcionCarga ? `<br>Carga: ${escapeHtml(e.descripcionCarga)}${e.pesoKg ? ` (<strong>${escapeHtml(e.pesoKg)} kg</strong>)` : ""}` : (e.pesoKg ? `<br>Peso carga: <strong>${escapeHtml(e.pesoKg)} kg</strong>` : "")}
     </div>`;
 
+    const telemetriaHtml = (e.fuenteUltimaSenal || e.velocidadKmh != null || e.bateriaPct != null)
+        ? `<div style="font-size:0.76rem; color:#34d399; margin-bottom:0.5rem;">
+            📡 Última señal: <strong>${escapeHtml(e.fuenteUltimaSenal || "GPS")}</strong>
+            ${e.velocidadKmh != null ? ` · 🏎️ ${escapeHtml(e.velocidadKmh)} km/h` : ""}
+            ${e.bateriaPct != null ? ` · 🔋 ${escapeHtml(e.bateriaPct)}%` : ""}
+            ${e.ultimaTelemetriaFecha ? ` · 🕒 ${escapeHtml(String(e.ultimaTelemetriaFecha).replace("T", " ").slice(0, 19))}` : ""}
+           </div>`
+        : "";
+
+    const linkAppChofer = e.urlModoChofer
+        ? `<a href="${escapeHtml(e.urlModoChofer)}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="padding:0.3rem 0.6rem; font-size:0.76rem; text-decoration:none;">📱 Abrir App Chofer GPS</a>
+           <button type="button" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem;" data-trk-copy-url="${escapeHtml(e.urlModoChofer)}">📲 Copiar Link Chofer</button>`
+        : "";
+
     box.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.55rem;">
             <div>
@@ -5323,6 +5341,7 @@ function renderizarDetalleEnvio() {
             <span class="text-muted">${escapeHtml(e.origenCiudad)} → <strong>${escapeHtml(e.ubicacionActual)}</strong> → ${escapeHtml(e.destinoCiudad)}</span>
         </div>
         ${fichaTransporteHtml}
+        ${telemetriaHtml}
         <div class="mc-kpi-strip">
             <div class="mc-kpi-mini"><span>Avance Ruta</span><strong class="text-success">${escapeHtml(e.progresoPct)}%</strong></div>
             <div class="mc-kpi-mini"><span>Restan</span><strong class="text-accent">${escapeHtml(e.distanciaRestanteKm)} km</strong></div>
@@ -5330,11 +5349,14 @@ function renderizarDetalleEnvio() {
             <div class="mc-kpi-mini"><span>ETA Entrega</span><strong>${escapeHtml(e.fechaEstimadaEntrega || "-")}</strong></div>
         </div>
         <div class="trk-progress-track"><div class="trk-progress-fill" style="width:${Number(e.progresoPct || 0)}%; background:linear-gradient(90deg, ${meta.color}, #10b981);"></div></div>
-        <div class="btn-row" style="margin-bottom:0.65rem;">
-            <a href="${osmUrl}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem; text-decoration:none;">🌐 Ver en OpenStreetMap</a>
-            <button type="button" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem;" data-trk-copy-url="${escapeHtml(e.urlPublicaSeguimiento || "")}">🔗 Copiar Link Público HMAC</button>
+        <div class="btn-row" style="margin-bottom:0.65rem; flex-wrap:wrap;">
+            ${linkAppChofer}
+            <a href="${osmUrl}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem; text-decoration:none;">🌐 OpenStreetMap</a>
+            <button type="button" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem;" data-trk-copy-url="${escapeHtml(e.urlPublicaSeguimiento || "")}">🔗 Link Público Cliente</button>
+            <button type="button" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem;" onclick="sincronizarEnvioExterno(${e.id})">🔄 Sync API Externa</button>
             ${linkCorreoSeguro}
         </div>
+        <div id="trkSyncExternoMsg" style="margin-bottom:0.5rem;"></div>
         ${podHtml}
         <strong style="font-size:0.8rem; color:var(--accent);">🕒 Recorrido &amp; Escaneos (${(e.eventos || []).length})</strong>
         <div class="trk-timeline">${timelineHtml}</div>
@@ -5472,12 +5494,99 @@ async function registrarHitoUbicacionEnvio(event, envioId) {
 
 function copiarEnlacePublicoSeguimiento(relUrl, btnEl) {
     if (!relUrl) return;
-    const fullUrl = window.location.origin + relUrl;
+    const fullUrl = relUrl.startsWith("http") ? relUrl : (window.location.origin + relUrl);
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(fullUrl).then(() => {
             const prev = btnEl.textContent;
             btnEl.textContent = "✅ Link Copiado";
             setTimeout(() => { btnEl.textContent = prev; }, 1700);
         }).catch(() => {});
+    }
+}
+
+function detenerAutoRefreshMapa() {
+    if (trkAutoRefreshTimer) {
+        clearInterval(trkAutoRefreshTimer);
+        trkAutoRefreshTimer = null;
+    }
+    const btn = document.getElementById("btnMapaLive");
+    if (btn) {
+        btn.classList.remove("active");
+        btn.textContent = "⚪ En Vivo 15s";
+    }
+}
+
+function toggleAutoRefreshMapa() {
+    const btn = document.getElementById("btnMapaLive");
+    if (trkAutoRefreshTimer) {
+        detenerAutoRefreshMapa();
+        return;
+    }
+    if (btn) {
+        btn.classList.add("active");
+        btn.textContent = "🟢 En Vivo (15s)";
+    }
+    trkAutoRefreshTimer = setInterval(() => {
+        const sec = document.getElementById("vista-seguimiento");
+        if (sec && sec.classList.contains("active") && modoBackendConectado && empresaActual) {
+            cargarVistaSeguimiento(false);
+        }
+    }, 15000);
+}
+
+async function mostrarConfigTelemetriaGeoTrack() {
+    const box = document.getElementById("trkConfigTelemetriaBox");
+    if (!box) return;
+    if (box.innerHTML.trim() !== "") {
+        box.innerHTML = "";
+        return;
+    }
+    try {
+        const resp = await fetch("/api/seguimiento/integracion-config", { headers: headersTenant() });
+        const c = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            box.innerHTML = `<span class="pill-danger">${escapeHtml(c.message || "Error leyendo configuración")}</span>`;
+            return;
+        }
+        const origin = window.location.origin;
+        const traccarFull = origin + (c.urlTraccarOsmAndPlantilla || "");
+        const webhookFull = origin + (c.urlWebhookOperador || "");
+        box.innerHTML = `<div class="cons-plan-item" style="font-size:0.78rem; line-height:1.45;">
+            <strong>📡 Integración Automática en Tiempo Real (Empresa #${escapeHtml(c.empresaId)})</strong><br>
+            <div style="margin-top:0.35rem;"><strong>1) App Móvil Chofer (sin instalar nada):</strong> abrí <code>📱 Abrir App Chofer GPS</code> en cualquier envío y el celular transmite GPS cada 30s.</div>
+            <div style="margin-top:0.35rem;"><strong>2) Rastreador Satelital / App Traccar Client / OsmAnd:</strong><br>
+                <code style="word-break:break-all;">${escapeHtml(traccarFull)}</code>
+            </div>
+            <div style="margin-top:0.35rem;"><strong>3) Webhook Entrante (Correo Argentino / Andreani / 17TRACK / AfterShip / AIS):</strong><br>
+                <code>POST ${escapeHtml(webhookFull)}</code><br>
+                Header: <code>${escapeHtml(c.headerAutenticacion || "")}</code>
+            </div>
+            <div style="margin-top:0.35rem;" class="text-muted">${escapeHtml(c.notaApiExterna || "")}</div>
+        </div>`;
+    } catch (_) {}
+}
+
+async function sincronizarEnvioExterno(envioId) {
+    const msg = document.getElementById("trkSyncExternoMsg");
+    if (msg) msg.innerHTML = `<span class="text-accent">🔄 Consultando operador externo...</span>`;
+    try {
+        const resp = await fetch(`/api/seguimiento/envios/${envioId}/sincronizar-externo`, {
+            method: "POST",
+            headers: await headersSeguroConIntegridad("{}"),
+            body: "{}"
+        });
+        const d = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            if (msg) msg.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error sincronizando")}</span>`;
+            return;
+        }
+        if (d.sincronizado) {
+            if (msg) msg.innerHTML = `<span class="pill-success">✅ Sincronizado con API externa: ${escapeHtml(d.ubicacionActual)} (${escapeHtml(d.estado)})</span>`;
+            await cargarVistaSeguimiento(false);
+        } else {
+            if (msg) msg.innerHTML = `<div class="cons-plan-item" style="font-size:0.77rem;">ℹ️ ${escapeHtml(d.mensaje)}</div>`;
+        }
+    } catch (_) {
+        if (msg) msg.innerHTML = `<span class="pill-danger">Error de red al sincronizar.</span>`;
     }
 }

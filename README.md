@@ -1,4 +1,4 @@
-# 🏢 MiERP Enterprise v4.7 — Plataforma ERP Multi-Tenant Zero-Trust, Decision OS, MiERP Vision Studio, GeoTrack Multimodal & Informes Multi-Formato
+# 🏢 MiERP Enterprise v4.8 — Plataforma ERP Multi-Tenant Zero-Trust, Decision OS, MiERP Vision Studio, GeoTrack Live GPS & Informes Multi-Formato
 
 ![Java](https://img.shields.io/badge/Java-17%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
@@ -15,7 +15,7 @@
 
 | Pilar | Qué incluye |
 | :--- | :--- |
-| **🗺️ MiERP GeoTrack Multimodal — Seguimiento en Mapa (v4.7)** | Rastreo geográfico en vivo de **Compras y Ventas** en **6 modos de transporte**: **Camión Propio**, **Camión Contratado (Tercero)**, **Correo/Courier**, **Avión (AWB)**, **Barco/Hidrovía (B/L Contenedor)** y **Multimodal**, con **ID interno MiERP** (`MTRK-VTA-FLP-...`, `MTRK-CMP-AIR-...`, `MTRK-CMP-MAR-...`). Incluye **Recomendador Inteligente de Transporte** según peso/urgencia/ruta, **28 hubs multimodales** (terrestres, aeropuertos y puertos), **Mapa SVG Dual (🇦🇷 Argentina ↔ 🌎 Global)** con **arcos aéreos Bézier**, cálculo Haversine (km), GPS opcional, firma **`Ed25519`** al entregar y enlace público **HMAC-SHA256**. |
+| **🗺️ MiERP GeoTrack Multimodal & Telemetría GPS en Vivo (v4.8)** | Rastreo geográfico en tiempo real de **Compras y Ventas** en **6 modos de transporte**: **Camión Propio**, **Camión Contratado (Tercero)**, **Correo/Courier**, **Avión (AWB)**, **Barco/Hidrovía (B/L Contenedor)** y **Multimodal**, con **ID interno MiERP** (`MTRK-VTA-FLP-...`, `MTRK-CMP-AIR-...`, `MTRK-CMP-MAR-...`). Incluye **📱 App Móvil Chofer (`/chofer.html`)** con transmisión GPS automática cada 30s y firma `Ed25519` al entregar, **🛰️ Receptor Telemetría GPS** compatible con **Traccar Client / OsmAnd / rastreadores satelitales**, **📦 Webhook Universal de Operadores Externos** + conector API externa opcional, **Auto-Refresh 15s**, **Recomendador Inteligente**, **28 hubs multimodales** y **Mapa SVG Dual (🇦🇷 Argentina ↔ 🌎 Global)** con arcos aéreos Bézier. |
 | **🧠 Consultor Ciencias Empresariales & MiERP Vision Studio & Motor MQL (v4.4)** | **Consultor Senior PhD/MBA** con **Radar Proactivo de Vencimientos (CAE, OCs, Proveedores, ARCA F.931/IVA), Stock Crítico y Novedades**, **7 marcos de Ciencias Empresariales** (Diagnóstico 360°, Financiero DuPont/Liquidez/DSO/DPO, FODA+Porter+BCG, Comercial Pareto, Operaciones/Break-Even, RRHH Productividad y Board Memo) y **descarga directa de informes en `PDF`, Word (`.doc`), Excel Multi-Hoja (`.xls`) y PowerPoint (`.pps`)**. Incluye **Laboratorio Manual MiERP Vision + Motor MQL de 35+ funciones** (`VAR..RETURN`, `CALCULATE`, `ALL`, `FILTER`, `RELATED`, `SUMX`/`RANKX`, `SWITCH`, `MEDIAN`/`STDEV`, `TOTALYTD`, `PREVIOUSMONTH`, `MOM_GROWTH`, `CAGR`), **Relaciones Personalizadas `N:1`/`1:N`/Bidireccionales**, **Matriz Dinámica 2D** y caché RAM (`< 15 ms`). |
 | **🧭 Decision Intelligence OS (v4.0)** | Motor de toma de decisiones para **Jefes y Empleados**: **Morning Pulse Dual** (top decisiones en `$` para directores + cola táctica *Next Best Action* con guiones de cobranza/venta para operadores), **Deal Advisor en Tiempo Real** (margen neto post-descuento + costo financiero por plazo + escalamiento en 1 clic a Cuatro Ojos), **Simulador Monte Carlo (500 escenarios)** con P10/P50/P90 y plan de contingencia, **Sala de Directorio Multi-Agente IA (CFO vs. CCO vs. COO)** y **Diario de Decisiones `Ed25519`** con Post-Mortem ROI automático. |
 | **🔐 Seguridad Zero-Trust v3** | Autenticación JWT HMAC-SHA256 obligatoria, RBAC real por módulo (`@RequiereModulo` + `Rol.modulosPermitidos`), 2FA TOTP (RFC 6238), Device Binding (anti-session hijacking), **Bóveda Criptográfica `Ed25519` HKDF + Rolling Merkle Root**, **Verificador Público QR sin login**, Regla **Cuatro Ojos** con 2da credencial real, **Modo Búnker** (lockdown `423`), WAF normalizado (URL/Unicode), Anti-MITM (Web Crypto SHA-256), Anti-Replay Nonce y Anti-SSRF IPv4/IPv6. |
@@ -34,7 +34,7 @@ flowchart TB
     UI["Frontend SPA (index.html + app.js)<br/>Web Crypto SHA-256 · Nonce · SVG MiERP Vision · POS Offline"] --> WAF["SecurityShieldFilter<br/>WAF · Rate Limit · Anti-MITM · Anti-Replay · Modo Búnker"]
     WAF --> JWT["JwtTenantFilter<br/>JWT HS256 · Device Binding · Tenant Isolation"]
     JWT --> AOP["ValidadorModuloAspect (Spring AOP)<br/>@RequiereModulo + RBAC Rol.modulosPermitidos"]
-    AOP --> CTRL["20 @RestController (129 Endpoints REST)"]
+    AOP --> CTRL["20 @RestController (136 Endpoints REST)"]
     CTRL --> MODS["13 Módulos de Negocio + Event Bus<br/>GeoTrack GPS · Decision OS · Vision Studio/MQL · Sales · Purchases · Inventory · Finance · HR · Mfg · BI · Analytics · AI · Automation · Verticals"]
     MODS --> VAULT["Bóveda Criptográfica Zero-Trust<br/>Ed25519 HKDF · Merkle Root · Auditoría SHA-256 · Cuatro Ojos"]
     MODS --> DB[("MySQL 8.0 Cloud (HikariCP pool=2)")]
@@ -69,6 +69,10 @@ VAULT_ED25519_SECRET=tu-semilla-dedicada-ed25519-independiente-del-jwt
 GEMINI_API_KEY=tu_api_key_gemini_1
 GEMINI_API_KEY_2=tu_api_key_gemini_2
 GEMINI_API_KEY_3=tu_api_key_gemini_3
+
+# (Opcional) Conector API externa de tracking (17TRACK, AfterShip, Correo, AIS, AWB)
+# mierp.tracking.external-api-url=https://api.tu-proveedor-tracking.com/v1/track
+# mierp.tracking.external-api-key=tu_api_key_tracking
 ```
 
 ### 2. Compilar y ejecutar
@@ -107,7 +111,7 @@ En el primer arranque, `DataSeeder` inicializa dos empresas completas con regist
 La documentación técnica completa del proyecto está organizada en la carpeta [`docs/`](./docs):
 
 1. **[Arquitectura y Seguridad Zero-Trust (`docs/ARQUITECTURA_Y_SEGURIDAD.md`)](./docs/ARQUITECTURA_Y_SEGURIDAD.md):** diseño multi-tenant, AOP + RBAC, criptografía `Ed25519` HKDF, Rolling Merkle Root, cadena de auditoría, WAF, Anti-MITM, Anti-Replay, Cuatro Ojos, Modo Búnker y tuning de rendimiento para Filess.io.
-2. **[Referencia Completa de API REST (`docs/API_REFERENCE.md`)](./docs/API_REFERENCE.md):** catálogo verificado de los **20 controladores y 129 endpoints**, cabeceras de seguridad, códigos de error estándar y módulos requeridos.
+2. **[Referencia Completa de API REST (`docs/API_REFERENCE.md`)](./docs/API_REFERENCE.md):** catálogo verificado de los **20 controladores y 136 endpoints**, cabeceras de seguridad, códigos de error estándar y módulos requeridos.
 3. **[Guía Funcional de Módulos y Verticales 2027 (`docs/GUIA_MODULOS_Y_VERTICALES.md`)](./docs/GUIA_MODULOS_Y_VERTICALES.md):** mapa completo de módulos operativos, flujos de negocio integrados por eventos, MiERP Vision Studio, Copiloto IA / Gemini Vision, Dynamic Pricing, MRP Real y Hub Multi-Vertical.
 
 ---

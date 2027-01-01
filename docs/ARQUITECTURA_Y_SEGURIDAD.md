@@ -1,4 +1,4 @@
-# Arquitectura y Seguridad Zero-Trust — MiERP Enterprise v4.7
+# Arquitectura y Seguridad Zero-Trust — MiERP Enterprise v4.8
 
 Este documento detalla la arquitectura de software, las capas de defensa criptográfica y las optimizaciones de rendimiento implementadas en `MiERP`.
 
@@ -47,7 +47,7 @@ sequenceDiagram
 ## 3. Controles de Seguridad Zero-Trust Implementados
 
 ### 3.1 Autenticación, Sesiones y RBAC
-- **`SecurityConfig`:** exige `.authenticated()` para todo `/api/**`, permitiendo únicamente rutas públicas explícitas (`/api/auth/login`, `/api/empresas/onboarding`, `/api/boveda/verificar-publico/**`, `/api/portal/publico/**`, `/api/seguimiento/publico/**` con token HMAC-SHA256 en tiempo constante, estáticos y Swagger).
+- **`SecurityConfig`:** exige `.authenticated()` para todo `/api/**`, permitiendo únicamente rutas públicas explícitas (`/api/auth/login`, `/api/empresas/onboarding`, `/api/boveda/verificar-publico/**`, `/api/portal/publico/**`, `/api/seguimiento/publico/**`, `/api/seguimiento/chofer/**`, `/api/seguimiento/telemetria-gps` y `/api/seguimiento/webhook-operador/**` — todas verificadas en tiempo constante con HMAC-SHA256 con separación de dominios y bloqueo automático en Modo Búnker — más estáticos `/chofer.html`/`/chofer.js` y Swagger).
 - **JWT HMAC-SHA256 (`JwtTokenService`):** implementa RFC 7519 sin dependencias externas; embebe `sub`, `uid`, `empresaId`, `roles`, `mods`, `mfa`, `fp` (Device Fingerprint) y expiración (`28800s`).
 - **Anti-Session Hijacking (Device Binding):** cada JWT firmado incorpora la huella `SHA-256(User-Agent | IP)`. Reutilizar un token robado desde otro navegador/dispositivo responde `401 SESSION_HIJACKING_BLOCKED`.
 - **2FA TOTP (`TotpMfaService`):** estándar RFC 6238 compatible con Google Authenticator / Authy. `/api/auth/mfa/setup` y `/api/auth/mfa/activar` operan únicamente sobre el usuario autenticado en el JWT y no exponen códigos de prueba por defecto (`mierp.security.mfa-expose-demo-code=false`).
@@ -92,4 +92,4 @@ sequenceDiagram
    - `AnaliticaEstrategicaService` (Panel 360° y MiERP Vision Studio): TTL 30s por `(empresaId, ejercicio, tipoProducto, condicionIva)` (`~16 ms` en cache hit).
    - `MqlVisionStudioService` (Snapshot relacional RAM): TTL 30s por tenant (`< 15 ms` en consultas manuales, MQL y matrices pivote 2D).
 5. **Fast-Path de `DataSeeder`:** en arranques sucesivos con la BD ya sembrada y clave `Ed25519` vigente, omite las ~40 consultas idempotentes de siembra.
-6. **Lazy Loading por pestaña + Cache-Busting en Frontend:** cada vista consulta al backend solo al abrirse; `index.html` versiona `app.js?v=4.7` y `styles.css?v=4.6`.
+6. **Lazy Loading por pestaña + Cache-Busting en Frontend:** cada vista consulta al backend solo al abrirse; `index.html` versiona `app.js?v=4.8` y `styles.css?v=4.6`, y `chofer.html` versiona `chofer.js?v=4.8`.

@@ -52,10 +52,20 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/", "/index.html", "/app.js", "/styles.css", "/favicon.ico",
+                                "/chofer.html", "/chofer.js",
                                 "/error", "/swagger-ui/**", "/v3/api-docs/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/empresas/onboarding").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/boveda/verificar-publico/**", "/api/portal/publico/**", "/api/seguimiento/publico/**").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/boveda/verificar-publico/**",
+                                "/api/portal/publico/**",
+                                "/api/seguimiento/publico/**",
+                                "/api/seguimiento/chofer/**",
+                                "/api/seguimiento/telemetria-gps").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/seguimiento/chofer/**",
+                                "/api/seguimiento/telemetria-gps",
+                                "/api/seguimiento/webhook-operador/**").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()
                 );

@@ -22,5 +22,9 @@ public interface SeguimientoEnvioRepository extends JpaRepository<SeguimientoEnv
     @EntityGraph(attributePaths = {"eventos"})
     Optional<SeguimientoEnvio> findByCodigoInternoIgnoreCase(String codigoInterno);
 
+    @EntityGraph(attributePaths = {"eventos"})
+    Optional<SeguimientoEnvio> findFirstByEmpresaIdAndIdentificadorVehiculoContainingIgnoreCaseOrderByFechaUltimaActualizacionDesc(
+            Long empresaId, String identificadorVehiculo);
+
     long countByEmpresaId(Long empresaId);
 }

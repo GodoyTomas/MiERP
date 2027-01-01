@@ -1,6 +1,6 @@
-# Referencia Completa de API REST — MiERP Enterprise v4.7
+# Referencia Completa de API REST — MiERP Enterprise v4.8
 
-Catálogo verificado contra los **20 `@RestController`** (`129` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
+Catálogo verificado contra los **20 `@RestController`** (`136` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
 
 ---
 
@@ -214,16 +214,22 @@ Disponible para toda empresa autenticada (PyME y Gran Empresa) con **Pool Multi-
 
 ---
 
-## 12. MiERP GeoTrack Multimodal — Seguimiento de Compras y Ventas en Mapa v4.7 (`/api/seguimiento`)
+## 12. MiERP GeoTrack Multimodal & Telemetría GPS en Vivo v4.8 (`/api/seguimiento`)
 
-Disponible para toda empresa autenticada (`M01_DASHBOARD_PRINCIPAL`) + verificador público HMAC-SHA256 sin login para clientes/proveedores. Soporta **6 modos de transporte**: `CAMION_PROPIO`, `CAMION_TERCERO`, `CORREO`, `AVION`, `BARCO` y `MULTIMODAL`.
+Disponible para toda empresa autenticada (`M01_DASHBOARD_PRINCIPAL`) + rutas firmadas HMAC-SHA256 en tiempo constante para **App Móvil Chofer (`/chofer.html`)**, **Telemetría GPS (Traccar/OsmAnd)**, **Webhooks de Operadores** y **Consulta Pública de Clientes**. Soporta **6 modos de transporte**: `CAMION_PROPIO`, `CAMION_TERCERO`, `CORREO`, `AVION`, `BARCO` y `MULTIMODAL`.
 
 | Método | Ruta | Acceso / Módulo | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/seguimiento/envios` | `M01` | Lista envíos de compras y ventas filtrables por `?tipo=TODOS\|VENTA\|COMPRA&modo=TODOS\|CAMION_PROPIO\|CAMION_TERCERO\|CORREO\|AVION\|BARCO\|MULTIMODAL&q=...` con vehículo/vuelo/contenedor, carga, peso, historial GPS y enlace público HMAC. |
+| `GET` | `/api/seguimiento/envios` | `M01` | Lista envíos de compras y ventas filtrables por `?tipo=TODOS\|VENTA\|COMPRA&modo=TODOS\|CAMION_PROPIO\|CAMION_TERCERO\|CORREO\|AVION\|BARCO\|MULTIMODAL&q=...` con telemetría GPS (`velocidadKmh`, `bateriaPct`, `fuenteUltimaSenal`), `urlModoChofer` y enlace público HMAC. |
 | `GET` | `/api/seguimiento/buscar` | `M01` | Búsqueda directa por **código externo** (Correo, Carta de Porte, AWB aéreo, B/L marítimo, Remito) o **ID interno MiERP** (`MTRK-VTA-FLP-...`, `MTRK-CMP-AIR-...`, `MTRK-CMP-MAR-...`). |
 | `GET` | `/api/seguimiento/hubs` | `M01` | Catálogo de **28 hubs multimodales** (`TERRESTRE`, `AEROPUERTO`, `PUERTO` — Argentina, Hidrovía Paraná, Brasil, EE.UU., Europa y Asia) con coordenadas reales (`lat`, `lng`). |
-| `GET` | `/api/seguimiento/recomendar-transporte` | `M01` | **Recomendador Inteligente Multimodal** (`?tipoOperacion=&pesoKg=&urgente=&origenCiudad=&destinoCiudad=`): sugiere el transporte óptimo (`CAMION_PROPIO`, `CAMION_TERCERO`, `CORREO`, `AVION` o `BARCO`) según distancia Haversine, peso, urgencia y si es ruta nacional o internacional. |
-| `POST` | `/api/seguimiento/envios` | `M01` | Registra un envío multimodal de Compra o Venta (modo, operador, vehículo/vuelo/contenedor, chofer/naviera, carga, peso, volumen), genera su ID interno único y calcula distancia total Haversine (`@Auditable`). |
-| `POST` | `/api/seguimiento/envios/{id}/hitos` | `M01` | Registra un escaneo / hito GPS terrestre, aeroportuario o portuario, actualiza posición en mapa, recalcula km restantes y progreso `%`, y sella con `Ed25519` al entregar (`@Auditable`). |
+| `GET` | `/api/seguimiento/recomendar-transporte` | `M01` | **Recomendador Inteligente Multimodal** (`?tipoOperacion=&pesoKg=&urgente=&origenCiudad=&destinoCiudad=`): sugiere el transporte óptimo según distancia Haversine, peso, urgencia y ruta nacional/internacional. |
+| `GET` | `/api/seguimiento/integracion-config` | `M01` | Devuelve la clave HMAC de empresa (`X-GeoTrack-Key`), la plantilla lista para **Traccar Client / OsmAnd** y la URL de **Webhook de Operadores**. |
+| `POST` | `/api/seguimiento/envios` | `M01` | Registra un envío multimodal de Compra o Venta, genera su ID interno único y calcula distancia total Haversine (`@Auditable`). |
+| `POST` | `/api/seguimiento/envios/{id}/hitos` | `M01` | Registra manualmente un escaneo / hito GPS, actualiza posición en mapa, recalcula km restantes y progreso `%`, y sella con `Ed25519` al entregar (`@Auditable`). |
+| `POST` | `/api/seguimiento/envios/{id}/sincronizar-externo` | `M01` | **Conector API Externa:** consulta el proveedor configurado (`mierp.tracking.external-api-url` + `key`, con validación Anti-SSRF) o informa las URLs de Webhook/Chofer listas para usar (`@Auditable`). |
+| `GET` | `/api/seguimiento/chofer/{codigoInterno}` | **Público (`?token=`)** | Carga ficha del viaje para la **App Móvil Chofer** (`/chofer.html`) validando token HMAC de dominio exclusivo de chofer. |
+| `POST` | `/api/seguimiento/chofer/{codigoInterno}/gps` | **Público (`?token=`)** | Recibe pings GPS automáticos (cada 30s) desde el celular del chofer (lat, lng, velocidad, batería, estado y entrega firmada `Ed25519`), respetando Modo Búnker. |
+| `GET` / `POST` | `/api/seguimiento/telemetria-gps` | **Público (`X-GeoTrack-Key` / `?token=`)** | **Receptor GPS Satelital / Traccar / OsmAnd:** acepta query params (`?empresaId=&token=&id=&lat=&lon=&speed=&batt=`) o JSON buscando el envío por código interno, código externo o **patente del camión**. |
+| `POST` | `/api/seguimiento/webhook-operador/{empresaId}` | **Público (`X-GeoTrack-Key` / `?token=`)** | **Webhook Universal de Operadores** (Correo Argentino, Andreani, OCA, 17TRACK, AfterShip, AWB, AIS): normaliza estados externos, actualiza coordenadas y sella `Ed25519` al entregarse. |
 | `GET` | `/api/seguimiento/publico/{codigoInterno}` | **Público (`?token=`)** | Consulta pública para clientes/proveedores validada en tiempo constante con token HMAC-SHA256 (sin exponer datos privados del ERP). |

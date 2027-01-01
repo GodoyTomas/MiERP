@@ -45,7 +45,10 @@ public class JwtTenantFilter extends OncePerRequestFilter {
                     || path.equals("/api/empresas/onboarding")
                     || path.startsWith("/api/boveda/verificar-publico/")
                     || path.startsWith("/api/portal/publico/")
-                    || path.startsWith("/api/seguimiento/publico/")) {
+                    || path.startsWith("/api/seguimiento/publico/")
+                    || path.startsWith("/api/seguimiento/chofer/")
+                    || path.equals("/api/seguimiento/telemetria-gps")
+                    || path.startsWith("/api/seguimiento/webhook-operador/")) {
                 filterChain.doFilter(request, response);
                 return;
             }

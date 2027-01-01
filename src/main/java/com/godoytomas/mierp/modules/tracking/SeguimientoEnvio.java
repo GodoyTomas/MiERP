@@ -78,6 +78,18 @@ public class SeguimientoEnvio {
 
     private Double volumenM3;
 
+    // Telemetría GPS en vivo (Modo Chofer / Traccar / OsmAnd / Webhooks)
+    private Double velocidadKmh;
+
+    private Integer bateriaPct;
+
+    private Double precisionGpsM;
+
+    @Column(length = 40)
+    private String fuenteUltimaSenal; // CHOFER_MOVIL_GPS, TELEMETRIA_GPS, WEBHOOK_OPERADOR, API_EXTERNA, MANUAL
+
+    private LocalDateTime ultimaTelemetriaFecha;
+
     @Column(length = 260)
     private String urlSeguimientoCorreo;
 
