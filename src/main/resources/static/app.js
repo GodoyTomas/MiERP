@@ -78,6 +78,7 @@ const COMMAND_ACTIONS = [
     { titulo: "🧾 Emitir Factura Electrónica ARCA", tag: "M09", fn: () => mostrarVista("ventas") },
     { titulo: "📦 Gestión de Inventario y SKU", tag: "M18", fn: () => mostrarVista("inventario") },
     { titulo: "🚚 Compras y Órdenes a Proveedores", tag: "M13", fn: () => mostrarVista("compras") },
+    { titulo: "🗺️ MiERP GeoTrack — Seguimiento de Compras y Ventas en Mapa", tag: "GPS", fn: () => mostrarVista("seguimiento") },
     { titulo: "⚖️ Contabilidad, Bimoneda USD y Conciliación", tag: "M26", fn: () => mostrarVista("finanzas") },
     { titulo: "👥 RRHH, Liquidación con SAC y F.931", tag: "M35", fn: () => mostrarVista("rrhh") },
     { titulo: "🏭 Producción MRP & Fórmulas BOM", tag: "M40", fn: () => mostrarVista("produccion") },
@@ -124,6 +125,7 @@ const TITULOS_VISTAS = {
     ventas: ["Ventas & Facturación Electrónica ARCA", "Emisión de comprobantes con CAE, QR oficial RG 4892 y Libro IVA Digital"],
     inventario: ["Stock, Depósitos & Kardex", "Catálogo de productos, alertas inteligentes de stock crítico y trazabilidad"],
     compras: ["Compras, Proveedores & Recepción", "Órdenes de compra, calificación de proveedores e impacto automático en stock y deuda"],
+    seguimiento: ["MiERP GeoTrack — Seguimiento en Mapa de Compras y Ventas", "Rastreo en vivo por código de correo e identificación interna MiERP con rutas GPS, Haversine y firma Ed25519"],
     finanzas: ["Contabilidad, Bimoneda USD & Bancos", "Libro Diario partida doble, cotizaciones BNA/MEP/CCL y conciliación bancaria"],
     rrhh: ["Recursos Humanos, SAC & F.931", "Legajos digitales, asistencias, liquidación de haberes de ley y Libro F.931"],
     produccion: ["Producción, MRP & Fórmulas BOM", "Órdenes de fabricación, costos industriales y control de calidad"],
@@ -156,6 +158,14 @@ let mqlModeloRelacional = null;
 let manualBiResultadoActual = null;
 let consultorRadarActual = null;
 let mqlMedidasGuardadas = [];
+let seguimientoLista = [];
+let seguimientoHubs = [];
+let seguimientoSeleccionado = null;
+let seguimientoFiltroTipo = "TODOS";
+let seguimientoFiltroModo = "TODOS";
+let trkMapaProyeccion = "ARG"; // ARG o GLOBAL
+let trkMapaZoom = 1.0;
+let trkMapaCentro = { lat: -30.5, lng: -61.0 };
 let modoBunkerActual = false;
 let posCarrito = [];
 let vistasCargadas = new Set();
@@ -240,6 +250,11 @@ function limpiarEstadoOperativoEnMemoria() {
     manualBiResultadoActual = null;
     consultorRadarActual = null;
     mqlMedidasGuardadas = [];
+    seguimientoLista = [];
+    seguimientoSeleccionado = null;
+    seguimientoFiltroTipo = "TODOS";
+    seguimientoFiltroModo = "TODOS";
+    trkMapaProyeccion = "ARG";
     posCarrito = [];
     vistasCargadas.clear();
 }
@@ -393,6 +408,21 @@ function registrarDelegacionEventosSeguros() {
         const demoManBtn = ev.target.closest("[data-manual-demo]");
         if (demoManBtn) {
             ejecutarDemoManualVision(demoManBtn.getAttribute("data-manual-demo"));
+            return;
+        }
+        const trkSelEl = ev.target.closest("[data-trk-select-id]");
+        if (trkSelEl) {
+            seleccionarEnvioMapa(Number(trkSelEl.getAttribute("data-trk-select-id")));
+            return;
+        }
+        const trkCopyUrl = ev.target.closest("[data-trk-copy-url]");
+        if (trkCopyUrl) {
+            copiarEnlacePublicoSeguimiento(trkCopyUrl.getAttribute("data-trk-copy-url"), trkCopyUrl);
+            return;
+        }
+        const trkModoBtn = ev.target.closest("[data-trk-modo]");
+        if (trkModoBtn) {
+            filtrarModoSeguimiento(trkModoBtn.getAttribute("data-trk-modo"));
         }
     });
 
@@ -805,6 +835,8 @@ async function cargarDatosParaVista(vista, forzar = false) {
         await cargarVistaDecisiones(forzar);
     } else if (vista === "consultor") {
         await cargarVistaConsultor(forzar);
+    } else if (vista === "seguimiento") {
+        await cargarVistaSeguimiento(forzar);
     } else if (vista === "verticales") {
         await cargarVistaVerticales();
     } else if (vista === "automatizacion") {
@@ -4690,5 +4722,762 @@ async function ejecutarDemoManualVision(escenario) {
         if (mC) mC.value = "Tipo";
         if (mM) mM.value = "Total";
         await ejecutarMatrizPivoteBi();
+    }
+}
+
+
+// =========================================================================
+// MIERP GEOTRACK MULTIMODAL — MAPA ARGENTINA + GLOBAL (v4.7)
+// Camión Propio, Camión Tercero, Correo, Avión (AWB), Barco (B/L), Multimodal
+// =========================================================================
+const TRK_MODO_META = {
+    CAMION_PROPIO: {
+        emoji: "🚛", label: "Camión Propio", color: "#10b981",
+        opDefault: "FLOTA_PROPIA", lblOp: "Unidad / Área Flota *",
+        lblCod: "Remito / Hoja de Ruta Interna *", codPh: "Ej: RTO-FP-2027-015",
+        lblVeh: "Patente & Modelo Camión", vehPh: "Ej: Iveco Daily #2 · AG-412-MN"
+    },
+    CAMION_TERCERO: {
+        emoji: "🚚", label: "Camión Tercero", color: "#f59e0b",
+        opDefault: "EXPRESO_LITORAL", lblOp: "Empresa de Transporte Contratada *",
+        lblCod: "Carta de Porte / Guía Transporte *", codPh: "Ej: CP-TER-994102",
+        lblVeh: "Patente Tractor / Semi", vehPh: "Ej: AF-889-KT (Semi 28t)"
+    },
+    CORREO: {
+        emoji: "📦", label: "Correo / Courier", color: "#38bdf8",
+        opDefault: "CORREO_ARGENTINO", lblOp: "Correo / Paquetería *",
+        lblCod: "Código Tracking Correo *", codPh: "Ej: CA-AR-984512301 / AND-3600",
+        lblVeh: "Sucursal / Pieza Postal", vehPh: "Ej: SUC-POSADAS-01 · Caja 1/1"
+    },
+    AVION: {
+        emoji: "✈️", label: "Avión (AWB)", color: "#a855f7",
+        opDefault: "AEROLINEAS_CARGO", lblOp: "Aerolínea / Agente Carga Aérea *",
+        lblCod: "Guía Aérea (Air Waybill / AWB) *", codPh: "Ej: AWB-044-882102",
+        lblVeh: "Nro. Vuelo / Matrícula", vehPh: "Ej: Vuelo AR-1305 / MIA-EZE-PSS"
+    },
+    BARCO: {
+        emoji: "🚢", label: "Barco (B/L)", color: "#06b6d4",
+        opDefault: "MSC_HIDROVIA", lblOp: "Naviera / Armador Hidrovía *",
+        lblCod: "Bill of Lading (B/L) *", codPh: "Ej: BL-MSCU-741902",
+        lblVeh: "Nro. Contenedor / Buque / Barcaza", vehPh: "Ej: MSCU-482910-7 (40ft HC)"
+    },
+    MULTIMODAL: {
+        emoji: "🌐", label: "Multimodal", color: "#ec4899",
+        opDefault: "OPERADOR_MULTIMODAL", lblOp: "Forwarder / Operador Multimodal *",
+        lblCod: "Código Tracking / Master B-L *", codPh: "Ej: MUL-2027-77412",
+        lblVeh: "Contenedor / Patente / Vuelo", vehPh: "Ej: Contenedor + Tramo Terrestre"
+    }
+};
+
+function obtenerMetaModoTrk(modo) {
+    return TRK_MODO_META[modo] || TRK_MODO_META.CORREO;
+}
+
+function esEnvioInternacionalGeo(e) {
+    if (!e) return false;
+    const coords = [
+        [e.origenLat, e.origenLng],
+        [e.destinoLat, e.destinoLng],
+        [e.latitudActual, e.longitudActual]
+    ];
+    return coords.some(([la, lo]) => Number(la) > -20.5 || Number(lo) > -51.0 || Number(lo) < -74.5);
+}
+
+async function cargarVistaSeguimiento(forzar = false) {
+    if (!modoBackendConectado || !empresaActual) return;
+    const headers = headersTenant();
+    actualizarChipsModoSeguimiento();
+    try {
+        const promesas = [
+            fetch(`/api/seguimiento/envios?tipo=${encodeURIComponent(seguimientoFiltroTipo)}&modo=${encodeURIComponent(seguimientoFiltroModo)}`, { headers })
+        ];
+        if (forzar || seguimientoHubs.length === 0) {
+            promesas.push(fetch("/api/seguimiento/hubs", { headers }));
+        }
+        const [rEnv, rHubs] = await Promise.all(promesas);
+        if (rHubs && rHubs.ok) {
+            seguimientoHubs = await rHubs.json();
+            poblarSelectsHubsSeguimiento();
+        }
+        if (rEnv && rEnv.ok) {
+            seguimientoLista = await rEnv.json();
+            if (!seguimientoSeleccionado && seguimientoLista.length > 0) {
+                seguimientoSeleccionado = seguimientoLista[0];
+            } else if (seguimientoSeleccionado) {
+                const act = seguimientoLista.find(e => e.id === seguimientoSeleccionado.id);
+                seguimientoSeleccionado = act || (seguimientoLista.length > 0 ? seguimientoLista[0] : null);
+            }
+            if (seguimientoSeleccionado && esEnvioInternacionalGeo(seguimientoSeleccionado)) {
+                trkMapaProyeccion = "GLOBAL";
+            }
+            actualizarBotonesProyeccionMapa();
+            renderizarKpisSeguimiento();
+            renderizarTablaSeguimientos();
+            renderizarMapaGeoTrack();
+            renderizarDetalleEnvio();
+        }
+    } catch (_) {}
+}
+
+function construirOpcionesHubsAgrupadasHtml() {
+    const grupos = [
+        ["TERRESTRE", "🚚 Ciudades & Hubs Terrestres / Correo"],
+        ["AEROPUERTO", "✈️ Aeropuertos de Carga (Avión)"],
+        ["PUERTO", "🚢 Puertos Fluviales Hidrovía & Marítimos (Barco)"]
+    ];
+    return grupos.map(([tipo, titulo]) => {
+        const items = seguimientoHubs.filter(h => (h.tipoHub || "TERRESTRE") === tipo);
+        if (items.length === 0) return "";
+        return `<optgroup label="${escapeHtml(titulo)}">${items.map(h =>
+            `<option value="${escapeHtml(h.nombre)}">${escapeHtml(h.nombre)}</option>`
+        ).join("")}</optgroup>`;
+    }).join("");
+}
+
+function poblarSelectsHubsSeguimiento() {
+    const opts = construirOpcionesHubsAgrupadasHtml();
+    const sOrig = document.getElementById("trkOrigenHub");
+    const sDest = document.getElementById("trkDestinoHub");
+    if (sOrig) {
+        sOrig.innerHTML = opts;
+        sOrig.value = "Posadas, Misiones";
+    }
+    if (sDest) {
+        sDest.innerHTML = opts;
+        sDest.value = "Buenos Aires (CABA)";
+    }
+    alCambiarModoTransporteForm();
+}
+
+function alCambiarModoTransporteForm() {
+    const modo = document.getElementById("trkModoTransporte")?.value || "CORREO";
+    const meta = obtenerMetaModoTrk(modo);
+    const inpOp = document.getElementById("trkCorreoOp");
+    const lblOp = document.getElementById("lblTrkOperador");
+    const lblCod = document.getElementById("lblTrkCodigo");
+    const inpCod = document.getElementById("trkCodigoCorreo");
+    const lblVeh = document.getElementById("lblTrkVehiculo");
+    const inpVeh = document.getElementById("trkVehiculo");
+    if (lblOp) lblOp.textContent = meta.lblOp;
+    if (lblCod) lblCod.textContent = meta.lblCod;
+    if (inpCod) inpCod.placeholder = meta.codPh;
+    if (lblVeh) lblVeh.textContent = meta.lblVeh;
+    if (inpVeh) inpVeh.placeholder = meta.vehPh;
+    if (inpOp) inpOp.value = meta.opDefault;
+}
+
+async function sugerirTransporteOptimo() {
+    const tipo = document.getElementById("trkTipoOp")?.value || "VENTA";
+    const peso = Number(document.getElementById("trkPesoKg")?.value || 25);
+    const urgente = Boolean(document.getElementById("trkUrgenteChk")?.checked);
+    const orig = document.getElementById("trkOrigenHub")?.value || "Posadas, Misiones";
+    const dest = document.getElementById("trkDestinoHub")?.value || "Buenos Aires (CABA)";
+    const box = document.getElementById("trkRecomendacionBox");
+    try {
+        const url = `/api/seguimiento/recomendar-transporte?tipoOperacion=${encodeURIComponent(tipo)}&pesoKg=${encodeURIComponent(peso)}&urgente=${urgente}&origenCiudad=${encodeURIComponent(orig)}&destinoCiudad=${encodeURIComponent(dest)}`;
+        const resp = await fetch(url, { headers: headersTenant() });
+        const d = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            if (box) box.innerHTML = `<span class="pill-danger">${escapeHtml(d.message || "Error recomendando transporte")}</span>`;
+            return;
+        }
+        const sel = document.getElementById("trkModoTransporte");
+        if (sel && d.modoRecomendado) {
+            sel.value = d.modoRecomendado;
+            alCambiarModoTransporteForm();
+        }
+        const meta = obtenerMetaModoTrk(d.modoRecomendado);
+        if (box) {
+            box.innerHTML = `<div class="cons-plan-item" style="border-left:3px solid ${meta.color};">
+                <strong>${meta.emoji} Recomendación MiERP: ${escapeHtml(meta.label)}</strong>
+                · Distancia estimada: <code>${escapeHtml(d.distanciaEstimadaKm)} km</code> ${d.esInternacional ? "(Ruta Internacional)" : "(Nacional)"}<br>
+                <span class="text-muted">${escapeHtml(d.motivo)}</span>
+            </div>`;
+        }
+    } catch (_) {}
+}
+
+function actualizarChipsModoSeguimiento() {
+    document.querySelectorAll("[data-trk-modo]").forEach(btn => {
+        const activo = btn.getAttribute("data-trk-modo") === seguimientoFiltroModo;
+        btn.style.borderColor = activo ? "var(--accent)" : "";
+        btn.style.background = activo ? "rgba(56,189,248,0.18)" : "";
+        btn.style.color = activo ? "#f8fafc" : "";
+    });
+}
+
+function filtrarModoSeguimiento(modo) {
+    seguimientoFiltroModo = modo || "TODOS";
+    actualizarChipsModoSeguimiento();
+    if (modo === "AVION" || modo === "BARCO") {
+        trkMapaProyeccion = "GLOBAL";
+        actualizarBotonesProyeccionMapa();
+    }
+    cargarVistaSeguimiento(false);
+}
+
+function filtrarTipoSeguimiento(tipo) {
+    seguimientoFiltroTipo = tipo;
+    const bT = document.getElementById("trkFilTodos");
+    const bV = document.getElementById("trkFilVenta");
+    const bC = document.getElementById("trkFilCompra");
+    if (bT) bT.classList.toggle("active", tipo === "TODOS");
+    if (bV) bV.classList.toggle("active", tipo === "VENTA");
+    if (bC) bC.classList.toggle("active", tipo === "COMPRA");
+    cargarVistaSeguimiento(false);
+}
+
+async function buscarEnvioPorCodigo(event) {
+    if (event) event.preventDefault();
+    const q = document.getElementById("trkBuscarInput")?.value.trim() || "";
+    if (!q) {
+        await cargarVistaSeguimiento(false);
+        return;
+    }
+    const headers = headersTenant();
+    const rExact = await fetch(`/api/seguimiento/buscar?codigo=${encodeURIComponent(q)}`, { headers });
+    if (rExact.ok) {
+        const encontrado = await rExact.json();
+        seguimientoSeleccionado = encontrado;
+        if (!seguimientoLista.some(e => e.id === encontrado.id)) {
+            seguimientoLista.unshift(encontrado);
+        }
+        centrarMapaEnvioActual();
+        renderizarTablaSeguimientos();
+        renderizarDetalleEnvio();
+        return;
+    }
+    const rList = await fetch(`/api/seguimiento/envios?tipo=${encodeURIComponent(seguimientoFiltroTipo)}&modo=${encodeURIComponent(seguimientoFiltroModo)}&q=${encodeURIComponent(q)}`, { headers });
+    if (rList.ok) {
+        seguimientoLista = await rList.json();
+        seguimientoSeleccionado = seguimientoLista.length > 0 ? seguimientoLista[0] : null;
+        if (seguimientoSeleccionado && esEnvioInternacionalGeo(seguimientoSeleccionado)) {
+            trkMapaProyeccion = "GLOBAL";
+            actualizarBotonesProyeccionMapa();
+        }
+        renderizarKpisSeguimiento();
+        renderizarTablaSeguimientos();
+        renderizarMapaGeoTrack();
+        renderizarDetalleEnvio();
+    }
+}
+
+function seleccionarEnvioMapa(id) {
+    const env = seguimientoLista.find(e => e.id === id);
+    if (!env) return;
+    seguimientoSeleccionado = env;
+    trkMapaProyeccion = esEnvioInternacionalGeo(env) ? "GLOBAL" : "ARG";
+    trkMapaZoom = 1.0;
+    trkMapaCentro = trkMapaProyeccion === "GLOBAL" ? { lat: 6.0, lng: -18.0 } : { lat: -30.5, lng: -61.0 };
+    actualizarBotonesProyeccionMapa();
+    renderizarTablaSeguimientos();
+    renderizarMapaGeoTrack();
+    renderizarDetalleEnvio();
+}
+
+function actualizarBotonesProyeccionMapa() {
+    const bA = document.getElementById("btnMapaArg");
+    const bG = document.getElementById("btnMapaGlobal");
+    if (bA) bA.classList.toggle("active", trkMapaProyeccion === "ARG");
+    if (bG) bG.classList.toggle("active", trkMapaProyeccion === "GLOBAL");
+}
+
+function cambiarProyeccionMapa(proy) {
+    trkMapaProyeccion = proy === "GLOBAL" ? "GLOBAL" : "ARG";
+    trkMapaZoom = 1.0;
+    trkMapaCentro = trkMapaProyeccion === "GLOBAL" ? { lat: 6.0, lng: -18.0 } : { lat: -30.5, lng: -61.0 };
+    actualizarBotonesProyeccionMapa();
+    renderizarMapaGeoTrack();
+}
+
+function renderizarKpisSeguimiento() {
+    const tot = seguimientoLista.length;
+    const trans = seguimientoLista.filter(e => e.estado !== "ENTREGADO").length;
+    const comp = seguimientoLista.filter(e => e.tipoOperacion === "COMPRA" && e.estado !== "ENTREGADO").length;
+    const ent = seguimientoLista.filter(e => e.estado === "ENTREGADO").length;
+
+    const kT = document.getElementById("trkKpiTotal");
+    const kTr = document.getElementById("trkKpiTransito");
+    const kC = document.getElementById("trkKpiCompras");
+    const kE = document.getElementById("trkKpiEntregados");
+    if (kT) kT.textContent = String(tot);
+    if (kTr) kTr.textContent = String(trans);
+    if (kC) kC.textContent = String(comp);
+    if (kE) kE.textContent = String(ent);
+}
+
+function renderizarTablaSeguimientos() {
+    const tbody = document.getElementById("tablaSeguimientos");
+    if (!tbody) return;
+    if (seguimientoLista.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-muted">No se encontraron envíos para el criterio actual.</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = seguimientoLista.map(e => {
+        const sel = seguimientoSeleccionado && seguimientoSeleccionado.id === e.id;
+        const estCls = e.estado === "ENTREGADO" ? "pill-success" : (e.estado === "DEMORADO" ? "pill-danger" : "pill-warning");
+        const tipoIcon = e.tipoOperacion === "COMPRA" ? "📥 COMPRA" : "📤 VENTA";
+        const meta = obtenerMetaModoTrk(e.modoTransporte);
+        const vehLinea = e.identificadorVehiculo ? `<br><small class="text-muted">${meta.emoji} ${escapeHtml(e.identificadorVehiculo)}</small>` : "";
+        return `<tr style="${sel ? "background:rgba(56,189,248,0.12);" : ""}">
+            <td>
+                <strong><code>${escapeHtml(e.codigoInterno)}</code></strong><br>
+                <span class="badge-version" style="border-color:${meta.color}; color:${meta.color};">${meta.emoji} ${escapeHtml(meta.label)}</span><br>
+                <small class="text-accent">${escapeHtml(e.correoOperador)}: <code>${escapeHtml(e.codigoCorreo)}</code></small>
+            </td>
+            <td>
+                <span class="badge-version">${tipoIcon}</span><br>
+                <strong>${escapeHtml(e.contraparteNombre)}</strong>${vehLinea}<br>
+                <small class="text-muted">${escapeHtml(e.descripcionCarga || e.referenciaOperacion || "")}${e.pesoKg ? ` · ${escapeHtml(e.pesoKg)} kg` : ""}</small>
+            </td>
+            <td>
+                <strong>${escapeHtml(e.ubicacionActual)}</strong><br>
+                <small class="text-muted">${escapeHtml(e.origenCiudad)} → ${escapeHtml(e.destinoCiudad)} (${escapeHtml(e.distanciaRestanteKm)} km)</small>
+            </td>
+            <td><span class="${estCls}">${escapeHtml(e.estado)}</span><br><small>${escapeHtml(e.progresoPct)}%</small></td>
+            <td><button type="button" class="btn-outline-sm" style="width:auto; padding:0.25rem 0.6rem;" data-trk-select-id="${e.id}">📍 Mapa</button></td>
+        </tr>`;
+    }).join("");
+}
+
+function ajustarZoomMapa(factor) {
+    trkMapaZoom = Math.max(0.85, Math.min(4.2, trkMapaZoom * factor));
+    renderizarMapaGeoTrack();
+}
+
+function centrarMapaEnvioActual() {
+    if (seguimientoSeleccionado) {
+        if (esEnvioInternacionalGeo(seguimientoSeleccionado)) {
+            trkMapaProyeccion = "GLOBAL";
+            trkMapaCentro = {
+                lat: (Number(seguimientoSeleccionado.origenLat) + Number(seguimientoSeleccionado.destinoLat)) / 2,
+                lng: (Number(seguimientoSeleccionado.origenLng) + Number(seguimientoSeleccionado.destinoLng)) / 2
+            };
+            trkMapaZoom = 1.4;
+        } else {
+            trkMapaProyeccion = "ARG";
+            trkMapaCentro = {
+                lat: Number(seguimientoSeleccionado.latitudActual || -30.5),
+                lng: Number(seguimientoSeleccionado.longitudActual || -61.0)
+            };
+            trkMapaZoom = 2.0;
+        }
+        actualizarBotonesProyeccionMapa();
+    }
+    renderizarMapaGeoTrack();
+}
+
+function resetearVistaMapa() {
+    trkMapaZoom = 1.0;
+    trkMapaCentro = trkMapaProyeccion === "GLOBAL" ? { lat: 6.0, lng: -18.0 } : { lat: -30.5, lng: -61.0 };
+    renderizarMapaGeoTrack();
+}
+
+function proyectarGeoSvg(lat, lng, w, h) {
+    if (trkMapaProyeccion === "GLOBAL") {
+        const baseSpanLng = 250.0 / trkMapaZoom;
+        const baseSpanLat = 130.0 / trkMapaZoom;
+        const minLng = trkMapaCentro.lng - baseSpanLng / 2;
+        const maxLat = trkMapaCentro.lat + baseSpanLat / 2;
+        return {
+            x: ((lng - minLng) / baseSpanLng) * w,
+            y: ((maxLat - lat) / baseSpanLat) * h
+        };
+    }
+    const baseSpanLng = 21.5 / trkMapaZoom;
+    const baseSpanLat = 21.0 / trkMapaZoom;
+    const minLng = trkMapaCentro.lng - baseSpanLng / 2;
+    const maxLat = trkMapaCentro.lat + baseSpanLat / 2;
+    return {
+        x: ((lng - minLng) / baseSpanLng) * w,
+        y: ((maxLat - lat) / baseSpanLat) * h
+    };
+}
+
+function construirArcoVueloSvg(p1, p2) {
+    const mx = (p1.x + p2.x) / 2;
+    const my = (p1.y + p2.y) / 2;
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy);
+    const lift = Math.min(85, Math.max(20, dist * 0.24));
+    const cx = mx - (dy / (dist || 1)) * lift * 0.35;
+    const cy = my - lift;
+    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+}
+
+function renderizarMapaGeoTrack() {
+    const cont = document.getElementById("trkMapaContainer");
+    if (!cont) return;
+    const w = 540, h = 420;
+    const proj = (lat, lng) => proyectarGeoSvg(lat, lng, w, h);
+
+    let gridSvg = "";
+    let landSvg = "";
+    let refsSvg = "";
+
+    if (trkMapaProyeccion === "GLOBAL") {
+        for (let la = -45; la <= 60; la += 15) {
+            const p1 = proj(la, -120), p2 = proj(la, 140);
+            gridSvg += `<line x1="0" y1="${p1.y.toFixed(1)}" x2="${w}" y2="${p2.y.toFixed(1)}" stroke="#1e3a5f" stroke-dasharray="3 4" stroke-width="0.6"></line>`;
+            gridSvg += `<text x="5" y="${(p1.y - 3).toFixed(1)}" fill="#475569" font-size="8">${la}°</text>`;
+        }
+        for (let lo = -100; lo <= 120; lo += 40) {
+            const p1 = proj(65, lo), p2 = proj(-55, lo);
+            gridSvg += `<line x1="${p1.x.toFixed(1)}" y1="0" x2="${p2.x.toFixed(1)}" y2="${h}" stroke="#1e3a5f" stroke-dasharray="3 4" stroke-width="0.6"></line>`;
+            gridSvg += `<text x="${(p1.x + 3).toFixed(1)}" y="${h - 6}" fill="#475569" font-size="8">${lo}°</text>`;
+        }
+        const continentes = [
+            // América del Sur
+            [[11, -74], [9, -62], [0, -50], [-6, -35], [-23, -43], [-35, -56], [-54, -68], [-46, -75], [-18, -71], [-5, -81], [8, -78]],
+            // América del Norte / Centro
+            [[50, -125], [58, -95], [48, -60], [30, -81], [25, -80], [21, -87], [9, -79], [16, -98], [32, -117]],
+            // Europa
+            [[36, -9], [43, -9], [49, 2], [54, 8], [60, 22], [55, 38], [45, 30], [38, 16], [41, 2]],
+            // África
+            [[35, -6], [32, 32], [11, 44], [-10, 40], [-34, 20], [-20, 13], [5, 9], [15, -17]],
+            // Asia Oriental
+            [[55, 40], [60, 105], [42, 132], [31, 122], [20, 108], [8, 78], [26, 56], [40, 42]]
+        ];
+        landSvg = continentes.map(poly => {
+            const pts = poly.map(([la, lo]) => { const p = proj(la, lo); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(" ");
+            return `<polygon points="${pts}" fill="#132a46" stroke="#2dd4bf" stroke-opacity="0.4" stroke-width="1.1"></polygon>`;
+        }).join("");
+
+        const refsG = [
+            ["Posadas", -27.36, -55.89], ["Bs.As.", -34.60, -58.38], ["Santos", -23.96, -46.30],
+            ["Miami (MIA)", 25.79, -80.28], ["Madrid (MAD)", 40.49, -3.56],
+            ["Rotterdam", 51.92, 4.47], ["Shanghái", 31.23, 121.47]
+        ];
+        refsSvg = refsG.map(([nom, la, lo]) => {
+            const p = proj(la, lo);
+            return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.2" fill="#64748b"></circle>
+                <text x="${(p.x + 4).toFixed(1)}" y="${(p.y + 3).toFixed(1)}" fill="#64748b" font-size="8">${escapeHtml(nom)}</text>`;
+        }).join("");
+    } else {
+        const argOutlineCoords = [
+            [-22.0, -66.2], [-22.0, -62.6], [-24.0, -60.5], [-25.3, -57.7],
+            [-27.4, -58.6], [-27.4, -55.9], [-25.6, -54.5], [-26.2, -53.7],
+            [-27.8, -55.1], [-29.7, -57.1], [-30.2, -57.6], [-33.0, -58.2],
+            [-34.6, -58.3], [-36.3, -56.7], [-38.0, -57.5], [-39.0, -62.0],
+            [-41.0, -64.0], [-42.5, -64.3], [-42.5, -71.8], [-39.0, -71.4],
+            [-35.0, -70.4], [-32.5, -70.1], [-29.0, -69.9], [-25.0, -68.5], [-22.0, -66.2]
+        ];
+        const polyPts = argOutlineCoords.map(([la, lo]) => {
+            const p = proj(la, lo);
+            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(" ");
+        landSvg = `<polygon points="${polyPts}" fill="#132a46" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="1.4"></polygon>`;
+
+        for (let la = -42; la <= -22; la += 4) {
+            const p1 = proj(la, -75), p2 = proj(la, -50);
+            gridSvg += `<line x1="0" y1="${p1.y.toFixed(1)}" x2="${w}" y2="${p2.y.toFixed(1)}" stroke="#1e3a5f" stroke-dasharray="3 4" stroke-width="0.7"></line>`;
+            gridSvg += `<text x="6" y="${(p1.y - 3).toFixed(1)}" fill="#475569" font-size="8.5">${la}°</text>`;
+        }
+        for (let lo = -72; lo <= -54; lo += 4) {
+            const p1 = proj(-20, lo), p2 = proj(-44, lo);
+            gridSvg += `<line x1="${p1.x.toFixed(1)}" y1="0" x2="${p2.x.toFixed(1)}" y2="${h}" stroke="#1e3a5f" stroke-dasharray="3 4" stroke-width="0.7"></line>`;
+            gridSvg += `<text x="${(p1.x + 3).toFixed(1)}" y="${h - 6}" fill="#475569" font-size="8.5">${lo}°</text>`;
+        }
+
+        const refs = [
+            ["Posadas", -27.3671, -55.8961], ["Iguazú", -25.5991, -54.5735],
+            ["Corrientes", -27.4692, -58.8306], ["Rosario", -32.9442, -60.6505],
+            ["Buenos Aires", -34.6037, -58.3816], ["Córdoba", -31.4201, -64.1888],
+            ["Mendoza", -32.8895, -68.8458], ["Salta", -24.7821, -65.4232],
+            ["Neuquén", -38.9516, -68.0591]
+        ];
+        refsSvg = refs.map(([nom, la, lo]) => {
+            const p = proj(la, lo);
+            return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2" fill="#475569"></circle>
+                <text x="${(p.x + 5).toFixed(1)}" y="${(p.y + 3).toFixed(1)}" fill="#64748b" font-size="8.5">${escapeHtml(nom)}</text>`;
+        }).join("");
+    }
+
+    let routesSvg = "";
+    let pinsSvg = "";
+
+    seguimientoLista.forEach(e => {
+        const esSel = seguimientoSeleccionado && seguimientoSeleccionado.id === e.id;
+        const meta = obtenerMetaModoTrk(e.modoTransporte);
+        const esAvion = e.modoTransporte === "AVION";
+        const esBarco = e.modoTransporte === "BARCO";
+        const pOrig = proj(e.origenLat, e.origenLng);
+        const pCurr = proj(e.latitudActual, e.longitudActual);
+        const pDest = proj(e.destinoLat, e.destinoLng);
+        const evs = Array.isArray(e.eventos) ? e.eventos : [];
+
+        if (esSel) {
+            if (esAvion) {
+                // Arcos aéreos curvos Bézier entre hitos y hacia destino
+                if (evs.length >= 2) {
+                    for (let i = 0; i < evs.length - 1; i++) {
+                        const a = proj(evs[i].latitud, evs[i].longitud);
+                        const b = proj(evs[i + 1].latitud, evs[i + 1].longitud);
+                        routesSvg += `<path d="${construirArcoVueloSvg(a, b)}" fill="none" stroke="${meta.color}" stroke-width="2.6"></path>`;
+                    }
+                } else {
+                    routesSvg += `<path d="${construirArcoVueloSvg(pOrig, pCurr)}" fill="none" stroke="${meta.color}" stroke-width="2.6"></path>`;
+                }
+                if (e.estado !== "ENTREGADO") {
+                    routesSvg += `<path d="${construirArcoVueloSvg(pCurr, pDest)}" fill="none" stroke="${meta.color}" stroke-width="2" stroke-dasharray="6 4" opacity="0.85"></path>`;
+                }
+            } else {
+                const pathRec = evs.length > 0
+                    ? evs.map(ev => { const pt = proj(ev.latitud, ev.longitud); return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`; }).join(" ")
+                    : `${pOrig.x.toFixed(1)},${pOrig.y.toFixed(1)} ${pCurr.x.toFixed(1)},${pCurr.y.toFixed(1)}`;
+                routesSvg += `<polyline fill="none" stroke="${meta.color}" stroke-width="2.8" ${esBarco ? 'stroke-dasharray="8 3"' : ""} points="${pathRec}"></polyline>`;
+                if (e.estado !== "ENTREGADO") {
+                    routesSvg += `<line x1="${pCurr.x.toFixed(1)}" y1="${pCurr.y.toFixed(1)}" x2="${pDest.x.toFixed(1)}" y2="${pDest.y.toFixed(1)}" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 4"></line>`;
+                }
+            }
+            routesSvg += `<circle cx="${pOrig.x.toFixed(1)}" cy="${pOrig.y.toFixed(1)}" r="5.5" fill="#10b981" stroke="#07111f" stroke-width="1.5" data-pbi-tip="${escapeHtml("Origen: " + e.origenCiudad)}"></circle>`;
+            evs.forEach(ev => {
+                const pt = proj(ev.latitud, ev.longitud);
+                const tipEv = `${meta.emoji} ${ev.ubicacion} (${String(ev.fechaHora || "").replace("T", " ").slice(0, 16)}) — ${ev.descripcion}`;
+                routesSvg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="${meta.color}" stroke="#f8fafc" stroke-width="1" data-pbi-tip="${escapeHtml(tipEv)}"></circle>`;
+            });
+            routesSvg += `<rect x="${(pDest.x - 5).toFixed(1)}" y="${(pDest.y - 5).toFixed(1)}" width="10" height="10" rx="2" fill="#a855f7" stroke="#f8fafc" stroke-width="1.5" data-pbi-tip="${escapeHtml("Destino: " + e.destinoCiudad)}"></rect>`;
+        } else {
+            if (esAvion) {
+                routesSvg += `<path d="${construirArcoVueloSvg(pOrig, pDest)}" fill="none" stroke="${meta.color}" stroke-width="1.1" stroke-dasharray="3 3" opacity="0.45"></path>`;
+            } else {
+                routesSvg += `<line x1="${pOrig.x.toFixed(1)}" y1="${pOrig.y.toFixed(1)}" x2="${pDest.x.toFixed(1)}" y2="${pDest.y.toFixed(1)}" stroke="${meta.color}" stroke-width="1" stroke-dasharray="3 3" opacity="0.38"></line>`;
+            }
+        }
+
+        const pinColor = meta.color;
+        const tip = `${meta.emoji} ${meta.label} | ${e.codigoInterno} | ${e.correoOperador}: ${e.codigoCorreo} | ${e.identificadorVehiculo || ""} | ${e.contraparteNombre} | ${e.ubicacionActual} (${e.progresoPct}%)`;
+        const radarPulse = esSel
+            ? `<circle cx="${pCurr.x.toFixed(1)}" cy="${pCurr.y.toFixed(1)}" r="8" fill="none" stroke="${pinColor}" stroke-width="2" class="trk-radar-pulse"></circle>`
+            : "";
+        pinsSvg += `${radarPulse}
+            <circle cx="${pCurr.x.toFixed(1)}" cy="${pCurr.y.toFixed(1)}" r="${esSel ? 7.5 : 5.5}" fill="${pinColor}" stroke="#f8fafc" stroke-width="2"
+                data-trk-select-id="${e.id}" data-pbi-tip="${escapeHtml(tip)}" style="cursor:pointer;"></circle>
+            <text x="${(pCurr.x + 9).toFixed(1)}" y="${(pCurr.y - 4).toFixed(1)}" fill="${esSel ? "#f8fafc" : "#94a3b8"}" font-size="${esSel ? "10" : "8.5"}" font-weight="${esSel ? "700" : "500"}" data-trk-select-id="${e.id}" style="cursor:pointer;">${meta.emoji} ${escapeHtml(e.codigoInterno)}</text>`;
+    });
+
+    const sub = document.getElementById("trkMapaSubtitulo");
+    if (sub && seguimientoSeleccionado) {
+        const ms = obtenerMetaModoTrk(seguimientoSeleccionado.modoTransporte);
+        sub.textContent = `${ms.emoji} ${ms.label} · ${seguimientoSeleccionado.codigoInterno} (${seguimientoSeleccionado.codigoCorreo}) en ${seguimientoSeleccionado.ubicacionActual} · Lat ${Number(seguimientoSeleccionado.latitudActual).toFixed(3)}, Lng ${Number(seguimientoSeleccionado.longitudActual).toFixed(3)}`;
+    }
+
+    cont.innerHTML = `<svg id="trkMapaSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%; height:420px; display:block;">
+        ${gridSvg}
+        ${landSvg}
+        ${refsSvg}
+        ${routesSvg}
+        ${pinsSvg}
+    </svg>`;
+}
+
+function renderizarDetalleEnvio() {
+    const box = document.getElementById("trkDetalleEnvioBox");
+    if (!box) return;
+    const e = seguimientoSeleccionado;
+    if (!e) {
+        box.innerHTML = `<div class="text-muted">Seleccioná un envío en el mapa o en la tabla para ver su detalle.</div>`;
+        return;
+    }
+
+    const meta = obtenerMetaModoTrk(e.modoTransporte);
+    const estCls = e.estado === "ENTREGADO" ? "pill-success" : (e.estado === "DEMORADO" ? "pill-danger" : "pill-warning");
+    const osmUrl = `https://www.openstreetmap.org/?mlat=${encodeURIComponent(e.latitudActual)}&mlon=${encodeURIComponent(e.longitudActual)}#map=10/${encodeURIComponent(e.latitudActual)}/${encodeURIComponent(e.longitudActual)}`;
+    const linkCorreoSeguro = (e.urlSeguimientoCorreo && (e.urlSeguimientoCorreo.startsWith("https://") || e.urlSeguimientoCorreo.startsWith("http://")))
+        ? `<a href="${escapeHtml(e.urlSeguimientoCorreo)}" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem; text-decoration:none;">📦 Web Operador</a>`
+        : "";
+    const podHtml = e.firmaEntregaEd25519
+        ? `<div class="cons-plan-item" style="margin-bottom:0.55rem;"><span class="pill-success">Entrega Certificada Ed25519 ✓</span> · Receptor: <strong>${escapeHtml(e.receptorNombreDni || "")}</strong><br><code class="hash-code">${escapeHtml(String(e.firmaEntregaEd25519).slice(0, 28))}…</code></div>`
+        : "";
+
+    const hubOpts = construirOpcionesHubsAgrupadasHtml();
+    const timelineHtml = (e.eventos || []).slice().reverse().map(ev => `
+        <div class="trk-timeline-item">
+            <div style="display:flex; justify-content:space-between; gap:0.4rem;">
+                <strong>📍 ${escapeHtml(ev.ubicacion)}</strong>
+                <small class="text-muted">${escapeHtml(String(ev.fechaHora || "").replace("T", " ").slice(0, 16))}</small>
+            </div>
+            <div class="text-muted">${escapeHtml(ev.descripcion)}</div>
+            <small style="color:var(--accent);">${escapeHtml(ev.estado)} · (${Number(ev.latitud).toFixed(3)}, ${Number(ev.longitud).toFixed(3)})</small>
+        </div>
+    `).join("");
+
+    const fichaTransporteHtml = `<div class="cons-plan-item" style="margin-bottom:0.55rem; border-left:3px solid ${meta.color};">
+        <strong>${meta.emoji} ${escapeHtml(meta.label)}</strong> · Operador: <strong>${escapeHtml(e.correoOperador)}</strong>
+        ${e.identificadorVehiculo ? `<br>Unidad / Patente / Vuelo / Contenedor: <code>${escapeHtml(e.identificadorVehiculo)}</code>` : ""}
+        ${e.choferOOperador ? `<br>Responsable / Chofer / Naviera: <strong>${escapeHtml(e.choferOOperador)}</strong>` : ""}
+        ${e.descripcionCarga ? `<br>Carga: ${escapeHtml(e.descripcionCarga)}${e.pesoKg ? ` (<strong>${escapeHtml(e.pesoKg)} kg</strong>)` : ""}` : (e.pesoKg ? `<br>Peso carga: <strong>${escapeHtml(e.pesoKg)} kg</strong>` : "")}
+    </div>`;
+
+    box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.55rem;">
+            <div>
+                <h4 style="margin:0;">${meta.emoji} ${e.tipoOperacion === "COMPRA" ? "📥 COMPRA" : "📤 VENTA"} · <code>${escapeHtml(e.codigoInterno)}</code></h4>
+                <small class="text-accent">${escapeHtml(e.correoOperador)}: <strong><code>${escapeHtml(e.codigoCorreo)}</code></strong></small>
+            </div>
+            <span class="${estCls}">${escapeHtml(e.estado)}</span>
+        </div>
+        <div style="font-size:0.82rem; margin-bottom:0.45rem;">
+            <strong>${escapeHtml(e.contraparteNombre)}</strong> ${e.referenciaOperacion ? `· <code>${escapeHtml(e.referenciaOperacion)}</code>` : ""}<br>
+            <span class="text-muted">${escapeHtml(e.origenCiudad)} → <strong>${escapeHtml(e.ubicacionActual)}</strong> → ${escapeHtml(e.destinoCiudad)}</span>
+        </div>
+        ${fichaTransporteHtml}
+        <div class="mc-kpi-strip">
+            <div class="mc-kpi-mini"><span>Avance Ruta</span><strong class="text-success">${escapeHtml(e.progresoPct)}%</strong></div>
+            <div class="mc-kpi-mini"><span>Restan</span><strong class="text-accent">${escapeHtml(e.distanciaRestanteKm)} km</strong></div>
+            <div class="mc-kpi-mini"><span>Total Ruta</span><strong>${escapeHtml(e.distanciaTotalKm)} km</strong></div>
+            <div class="mc-kpi-mini"><span>ETA Entrega</span><strong>${escapeHtml(e.fechaEstimadaEntrega || "-")}</strong></div>
+        </div>
+        <div class="trk-progress-track"><div class="trk-progress-fill" style="width:${Number(e.progresoPct || 0)}%; background:linear-gradient(90deg, ${meta.color}, #10b981);"></div></div>
+        <div class="btn-row" style="margin-bottom:0.65rem;">
+            <a href="${osmUrl}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.76rem; text-decoration:none;">🌐 Ver en OpenStreetMap</a>
+            <button type="button" class="btn-outline-sm" style="width:auto; padding:0.3rem 0.6rem;" data-trk-copy-url="${escapeHtml(e.urlPublicaSeguimiento || "")}">🔗 Copiar Link Público HMAC</button>
+            ${linkCorreoSeguro}
+        </div>
+        ${podHtml}
+        <strong style="font-size:0.8rem; color:var(--accent);">🕒 Recorrido &amp; Escaneos (${(e.eventos || []).length})</strong>
+        <div class="trk-timeline">${timelineHtml}</div>
+        <form onsubmit="registrarHitoUbicacionEnvio(event, ${e.id})" style="background:rgba(15,23,42,0.55); border:1px solid var(--border-color); border-radius:8px; padding:0.65rem;">
+            <strong style="font-size:0.78rem; display:block; margin-bottom:0.45rem;">📍 Actualizar Ubicación / Registrar Escaneo (Terrestre / Aeropuerto / Puerto)</strong>
+            <div class="form-grid" style="margin-bottom:0.45rem;">
+                <div class="form-group">
+                    <label>Hub / Aeropuerto / Puerto</label>
+                    <select id="trkHitoHub">${hubOpts}</select>
+                </div>
+                <div class="form-group">
+                    <label>Nuevo Estado</label>
+                    <select id="trkHitoEstado">
+                        <option value="EN_TRANSITO">EN_TRANSITO</option>
+                        <option value="EN_DISTRIBUCION_ULTIMA_MILLA">EN_DISTRIBUCION_ULTIMA_MILLA</option>
+                        <option value="DEMORADO">DEMORADO</option>
+                        <option value="ENTREGADO">ENTREGADO (Firma Ed25519)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Latitud GPS (Opcional)</label>
+                    <input type="number" step="0.0001" id="trkHitoLat" placeholder="-27.3671">
+                </div>
+                <div class="form-group">
+                    <label>Longitud GPS (Opcional)</label>
+                    <input type="number" step="0.0001" id="trkHitoLng" placeholder="-55.8961">
+                </div>
+            </div>
+            <div class="form-grid" style="margin-bottom:0.5rem;">
+                <div class="form-group">
+                    <label>Observación del Escaneo</label>
+                    <input type="text" id="trkHitoDesc" placeholder="Ej: Despacho aduana / cruce peaje / arribo puerto">
+                </div>
+                <div class="form-group">
+                    <label>Receptor y DNI (si se entrega)</label>
+                    <input type="text" id="trkHitoReceptor" placeholder="Ej: Juan Pérez (DNI 34.123.456)">
+                </div>
+            </div>
+            <div class="btn-row">
+                <button type="submit" class="btn-primary" style="padding:0.35rem 0.7rem; font-size:0.78rem;">📍 Guardar Hito en Mapa</button>
+                <button type="button" class="btn-outline-sm" style="width:auto; padding:0.35rem 0.65rem;" onclick="capturarGpsNavegadorHito()">📡 Usar mi GPS</button>
+            </div>
+        </form>
+    `;
+    const selHitoHub = document.getElementById("trkHitoHub");
+    if (selHitoHub && e.destinoCiudad) {
+        selHitoHub.value = e.destinoCiudad;
+    }
+}
+
+function capturarGpsNavegadorHito() {
+    if (!navigator.geolocation) {
+        alert("Tu navegador no soporta geolocalización GPS.");
+        return;
+    }
+    navigator.geolocation.getCurrentPosition(pos => {
+        const iLat = document.getElementById("trkHitoLat");
+        const iLng = document.getElementById("trkHitoLng");
+        if (iLat) iLat.value = pos.coords.latitude.toFixed(5);
+        if (iLng) iLng.value = pos.coords.longitude.toFixed(5);
+    }, () => {
+        alert("No se pudo obtener permiso GPS del navegador; podés elegir un hub o escribir las coordenadas.");
+    });
+}
+
+async function crearNuevoSeguimiento(event) {
+    event.preventDefault();
+    const etaVal = document.getElementById("trkFechaEta")?.value;
+    const pesoRaw = document.getElementById("trkPesoKg")?.value;
+    const payload = {
+        tipoOperacion: document.getElementById("trkTipoOp")?.value || "VENTA",
+        modoTransporte: document.getElementById("trkModoTransporte")?.value || "CORREO",
+        correoOperador: document.getElementById("trkCorreoOp")?.value.trim() || "CORREO_ARGENTINO",
+        codigoCorreo: document.getElementById("trkCodigoCorreo")?.value.trim(),
+        identificadorVehiculo: document.getElementById("trkVehiculo")?.value.trim() || null,
+        choferOOperador: document.getElementById("trkChofer")?.value.trim() || null,
+        descripcionCarga: document.getElementById("trkCargaDesc")?.value.trim() || null,
+        pesoKg: pesoRaw ? Number(pesoRaw) : null,
+        contraparteNombre: document.getElementById("trkContraparte")?.value.trim(),
+        referenciaOperacion: document.getElementById("trkReferencia")?.value.trim() || null,
+        origenCiudad: document.getElementById("trkOrigenHub")?.value || "Posadas, Misiones",
+        destinoCiudad: document.getElementById("trkDestinoHub")?.value || "Buenos Aires (CABA)",
+        urlSeguimientoCorreo: document.getElementById("trkUrlCorreo")?.value.trim() || null,
+        fechaEstimadaEntrega: etaVal || null
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch("/api/seguimiento/envios", {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "Error registrando seguimiento.");
+        return;
+    }
+    event.target.reset();
+    poblarSelectsHubsSeguimiento();
+    const recBox = document.getElementById("trkRecomendacionBox");
+    if (recBox) recBox.innerHTML = "";
+    seguimientoSeleccionado = d;
+    const meta = obtenerMetaModoTrk(d.modoTransporte);
+    alert(`${meta.emoji} Seguimiento ${meta.label} creado con éxito!\nID Interno MiERP: ${d.codigoInterno}\nCódigo Tracking/Guía: ${d.codigoCorreo}`);
+    await cargarVistaSeguimiento(false);
+    centrarMapaEnvioActual();
+}
+
+async function registrarHitoUbicacionEnvio(event, envioId) {
+    event.preventDefault();
+    const latRaw = document.getElementById("trkHitoLat")?.value;
+    const lngRaw = document.getElementById("trkHitoLng")?.value;
+    const payload = {
+        ubicacion: document.getElementById("trkHitoHub")?.value || null,
+        latitud: latRaw ? Number(latRaw) : null,
+        longitud: lngRaw ? Number(lngRaw) : null,
+        estado: document.getElementById("trkHitoEstado")?.value || "EN_TRANSITO",
+        descripcion: document.getElementById("trkHitoDesc")?.value.trim() || null,
+        receptorNombreDni: document.getElementById("trkHitoReceptor")?.value.trim() || null
+    };
+    const bodyStr = JSON.stringify(payload);
+    const resp = await fetch(`/api/seguimiento/envios/${envioId}/hitos`, {
+        method: "POST",
+        headers: await headersSeguroConIntegridad(bodyStr),
+        body: bodyStr
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        alert(d.message || "Error registrando hito GPS.");
+        return;
+    }
+    seguimientoSeleccionado = d;
+    await cargarVistaSeguimiento(false);
+    centrarMapaEnvioActual();
+}
+
+function copiarEnlacePublicoSeguimiento(relUrl, btnEl) {
+    if (!relUrl) return;
+    const fullUrl = window.location.origin + relUrl;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(fullUrl).then(() => {
+            const prev = btnEl.textContent;
+            btnEl.textContent = "✅ Link Copiado";
+            setTimeout(() => { btnEl.textContent = prev; }, 1700);
+        }).catch(() => {});
     }
 }

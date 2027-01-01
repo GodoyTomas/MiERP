@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MiERP Enterprise | Plataforma Multi-Tenant, IA Agéntica & ARCA</title>
-    <link rel="stylesheet" href="styles.css?v=4.5">
+    <link rel="stylesheet" href="styles.css?v=4.7">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -15,7 +15,7 @@
             <div class="brand-logo">M</div>
             <div>
                 <h1>MiERP</h1>
-                <span class="badge-version">v4.5 Vision Studio</span>
+                <span class="badge-version">v4.7 GeoTrack Multimodal</span>
             </div>
         </div>
 
@@ -64,6 +64,9 @@
             </a>
             <a href="#" class="nav-item" data-view="compras" data-mod="M13_COMPRAS" onclick="return mostrarVista('compras', event)">
                 <span>🚚</span> Compras & Proveedores
+            </a>
+            <a href="#" class="nav-item" data-view="seguimiento" data-mod="M01_DASHBOARD_PRINCIPAL" onclick="return mostrarVista('seguimiento', event)">
+                <span>🗺️</span> Seguimiento &amp; Mapa <span class="tag-ia">GPS</span>
             </a>
 
             <div class="nav-section">FINANZAS, RRHH & PLANTA</div>
@@ -707,6 +710,205 @@
                                 <table class="erp-table" id="tablaManualBiRegistros"></table>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1D. MIERP GEOTRACK MULTIMODAL — SEGUIMIENTO EN MAPA DE COMPRAS Y VENTAS (v4.7) -->
+        <section id="vista-seguimiento" class="vista-section">
+            <!-- BUSCADOR UNIVERSAL POR CÓDIGO DE CORREO O ID INTERNO MIERP -->
+            <div class="card" style="margin-bottom:1.15rem;">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div>
+                        <h4>🗺️ MiERP GeoTrack Multimodal — Seguimiento de Compras y Ventas en Mapa</h4>
+                        <p class="text-muted">Rastreá envíos en <strong>Camión Propio, Camión Contratado (Tercero), Correo, Avión (AWB) o Barco (B/L)</strong> buscando por código externo o <strong>ID interno MiERP</strong> (<code>MTRK-...</code>).</p>
+                    </div>
+                    <div class="decision-mode-bar">
+                        <button type="button" id="trkFilTodos" class="decision-mode-btn active" onclick="filtrarTipoSeguimiento('TODOS')">Todos</button>
+                        <button type="button" id="trkFilVenta" class="decision-mode-btn" onclick="filtrarTipoSeguimiento('VENTA')">📤 Ventas</button>
+                        <button type="button" id="trkFilCompra" class="decision-mode-btn" onclick="filtrarTipoSeguimiento('COMPRA')">📥 Compras</button>
+                    </div>
+                </div>
+                <div class="btn-row" style="margin-bottom:0.7rem;">
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="TODOS">🌐 Todos los Modos</button>
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="CAMION_PROPIO">🚛 Camión Propio</button>
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="CAMION_TERCERO">🚚 Camión Tercero</button>
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="CORREO">📦 Correo</button>
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="AVION">✈️ Avión (AWB)</button>
+                    <button type="button" class="cons-dataset-chip" data-trk-modo="BARCO">🚢 Barco (B/L)</button>
+                </div>
+                <form onsubmit="buscarEnvioPorCodigo(event)" style="margin-bottom:0.85rem;">
+                    <div class="ia-input-row">
+                        <input type="text" id="trkBuscarInput" placeholder="Pegá código de correo (ej. CA-AR-984510201) o ID interno MiERP (ej. MTRK-VTA-2027-0201), cliente o proveedor...">
+                        <button type="submit" class="btn-primary">🔍 Ubicar en Mapa</button>
+                        <button type="button" class="btn-secondary" onclick="cargarVistaSeguimiento(true)">↻ Ver Todos</button>
+                    </div>
+                </form>
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Envíos Monitoreados</span>
+                        <h3 id="trkKpiTotal" class="text-accent">0</h3>
+                        <small class="kpi-sub">Compras y Ventas con ID interno</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">En Tránsito / Reparto</span>
+                        <h3 id="trkKpiTransito" class="text-warning">0</h3>
+                        <small class="kpi-sub">Activos en ruta ahora</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Compras en Camino</span>
+                        <h3 id="trkKpiCompras">0</h3>
+                        <small class="kpi-sub">Mercadería de proveedores</small>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Entregados (Ed25519)</span>
+                        <h3 id="trkKpiEntregados" class="text-success">0</h3>
+                        <small class="kpi-sub">Con constancia criptográfica</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAPA INTERACTIVO + DETALLE DEL ENVÍO SELECCIONADO -->
+            <div class="grid-2-cols" style="margin-bottom:1.15rem;">
+                <!-- MAPA GEOGRÁFICO INTERACTIVO -->
+                <div class="card">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                        <div>
+                            <h4>🛰️ Mapa Geográfico en Vivo (Argentina &amp; Región)</h4>
+                            <p id="trkMapaSubtitulo" class="text-muted">Hacé clic en cualquier pin o envío para ver su recorrido exacto.</p>
+                        </div>
+                        <div class="pbi-type-bar">
+                            <button type="button" id="btnMapaArg" class="pbi-type-btn active" onclick="cambiarProyeccionMapa('ARG')">🇦🇷 Argentina</button>
+                            <button type="button" id="btnMapaGlobal" class="pbi-type-btn" onclick="cambiarProyeccionMapa('GLOBAL')">🌎 Global</button>
+                            <button type="button" class="pbi-type-btn" onclick="ajustarZoomMapa(1.3)" title="Acercar">➕</button>
+                            <button type="button" class="pbi-type-btn" onclick="ajustarZoomMapa(0.75)" title="Alejar">➖</button>
+                            <button type="button" class="pbi-type-btn" onclick="centrarMapaEnvioActual()">🎯 Centrar</button>
+                            <button type="button" class="pbi-type-btn" onclick="resetearVistaMapa()">🗺️ Reset</button>
+                        </div>
+                    </div>
+                    <div id="trkMapaContainer" class="trk-map-wrap"></div>
+                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:0.55rem; font-size:0.73rem; color:var(--text-muted);">
+                        <span>🚛 Propio (Verde)</span>
+                        <span>🚚 Tercero (Ámbar)</span>
+                        <span>📦 Correo (Celeste)</span>
+                        <span>✈️ Avión (Arco Violeta)</span>
+                        <span>🚢 Barco (Turquesa)</span>
+                    </div>
+                </div>
+
+                <!-- DETALLE, TIMELINE & ACTUALIZACIÓN DE HITO GPS -->
+                <div class="card">
+                    <div id="trkDetalleEnvioBox">
+                        <div class="text-muted">Seleccioná un envío en el mapa o en la tabla inferior para inspeccionar su recorrido, copiar el enlace público o registrar un nuevo escaneo postal.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- NUEVO SEGUIMIENTO + LISTADO COMPLETO -->
+            <div class="grid-2-cols">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>➕ Registrar Nuevo Seguimiento de Compra o Venta</h4>
+                        <p class="text-muted">MiERP genera automáticamente un <strong>ID interno único</strong> (<code>MTRK-VTA-...</code> o <code>MTRK-CMP-...</code>) vinculado al código del correo.</p>
+                    </div>
+                    <form id="formNuevoSeguimiento" onsubmit="crearNuevoSeguimiento(event)">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Tipo de Operación *</label>
+                                <select id="trkTipoOp">
+                                    <option value="VENTA">📤 VENTA (Despacho a Cliente)</option>
+                                    <option value="COMPRA">📥 COMPRA (Envío de Proveedor)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Modo de Transporte *</label>
+                                <select id="trkModoTransporte" onchange="alCambiarModoTransporteForm()">
+                                    <option value="CAMION_PROPIO">🚛 Camión Propio de la Empresa</option>
+                                    <option value="CAMION_TERCERO">🚚 Camión Contratado (Tercero)</option>
+                                    <option value="CORREO" selected>📦 Correo / Paquetería</option>
+                                    <option value="AVION">✈️ Avión / Carga Aérea (AWB)</option>
+                                    <option value="BARCO">🚢 Barco / Contenedor (B/L Hidrovía/Marítimo)</option>
+                                    <option value="MULTIMODAL">🌐 Multimodal Combinado</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label id="lblTrkOperador">Correo / Empresa / Aerolínea / Naviera *</label>
+                                <input type="text" id="trkCorreoOp" value="CORREO_ARGENTINO" required placeholder="Ej: FLOTA_PROPIA, ANDREANI, AEROLINEAS_CARGO, MSC">
+                            </div>
+                            <div class="form-group">
+                                <label id="lblTrkCodigo">Código Tracking / Guía AWB / B-L / Remito *</label>
+                                <input type="text" id="trkCodigoCorreo" required placeholder="Ej: CA-AR-558899, AWB-044-991, BL-MSCU-741, RTO-FP-09">
+                            </div>
+                            <div class="form-group">
+                                <label id="lblTrkVehiculo">Patente / Vuelo / Nro. Contenedor</label>
+                                <input type="text" id="trkVehiculo" placeholder="Ej: AG-412-MN · Vuelo AR-1305 · MSCU-482910-7">
+                            </div>
+                            <div class="form-group">
+                                <label>Chofer / Fletero / Operador</label>
+                                <input type="text" id="trkChofer" placeholder="Ej: Carlos Benítez · Expreso Litoral · Naviera MSC">
+                            </div>
+                            <div class="form-group">
+                                <label>Cliente / Proveedor *</label>
+                                <input type="text" id="trkContraparte" required placeholder="Ej: Distribuidora Litoral S.R.L.">
+                            </div>
+                            <div class="form-group">
+                                <label>Productos / Carga &amp; Peso (kg)</label>
+                                <div style="display:flex; gap:0.35rem;">
+                                    <input type="text" id="trkCargaDesc" placeholder="Ej: 18t Bobinas Acero / Servidores">
+                                    <input type="number" id="trkPesoKg" value="25" min="0" step="0.5" style="max-width:90px;" title="Peso en Kg">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Referencia Factura / Orden de Compra</label>
+                                <input type="text" id="trkReferencia" placeholder="Ej: FACTURA_A 0001-00000145 o OC-2027-0012">
+                            </div>
+                            <div class="form-group">
+                                <label>Fecha Estimada de Entrega</label>
+                                <input type="date" id="trkFechaEta">
+                            </div>
+                            <div class="form-group">
+                                <label>Hub / Aeropuerto / Puerto de Origen *</label>
+                                <select id="trkOrigenHub"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Hub / Aeropuerto / Puerto de Destino *</label>
+                                <select id="trkDestinoHub"></select>
+                            </div>
+                        </div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.65rem;">
+                            <label style="font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:0.35rem;">
+                                <input type="checkbox" id="trkUrgenteChk"> ⚡ Carga Urgente / Prioritaria
+                            </label>
+                            <button type="button" class="btn-outline-sm" style="width:auto; padding:0.32rem 0.7rem;" onclick="sugerirTransporteOptimo()">✨ Sugerir Transporte Óptimo según Carga y Ruta</button>
+                        </div>
+                        <div id="trkRecomendacionBox" style="margin-bottom:0.65rem;"></div>
+                        <div class="form-group" style="margin-bottom:0.75rem;">
+                            <label>URL de Tracking Externo (Opcional, https://...)</label>
+                            <input type="url" id="trkUrlCorreo" placeholder="https://www.correoargentino.com.ar/formularios/e-commerce">
+                        </div>
+                        <button type="submit" class="btn-primary">🛰️ Generar ID Interno &amp; Rastrear en Mapa</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h4>📦 Envíos Activos de Compras y Ventas</h4>
+                        <p class="text-muted">Hacé clic en <strong>📍 Mapa</strong> para centrar cualquier envío y ver su historial postal.</p>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="erp-table">
+                            <thead>
+                                <tr>
+                                    <th>ID Interno / Correo</th>
+                                    <th>Tipo &amp; Contraparte</th>
+                                    <th>Ubicación Actual</th>
+                                    <th>Estado</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaSeguimientos"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -1896,6 +2098,6 @@ DEB-77410;-185000;Pago Siderurgica Sur</textarea>
     </div>
 </div>
 
-<script src="app.js?v=4.5"></script>
+<script src="app.js?v=4.7"></script>
 </body>
 </html>

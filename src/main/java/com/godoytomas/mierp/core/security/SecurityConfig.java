@@ -55,7 +55,7 @@ public class SecurityConfig {
                                 "/error", "/swagger-ui/**", "/v3/api-docs/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/empresas/onboarding").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/boveda/verificar-publico/**", "/api/portal/publico/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/boveda/verificar-publico/**", "/api/portal/publico/**", "/api/seguimiento/publico/**").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()
                 );

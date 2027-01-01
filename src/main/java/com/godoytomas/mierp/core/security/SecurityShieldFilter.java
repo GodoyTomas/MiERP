@@ -231,7 +231,7 @@ public class SecurityShieldFilter extends OncePerRequestFilter {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-        response.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=(self), usb=(), payment=()");
+        response.setHeader("Permissions-Policy", "geolocation=(self), microphone=(), camera=(self), usb=(), payment=()");
         response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
         response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");

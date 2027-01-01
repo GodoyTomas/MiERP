@@ -1042,3 +1042,52 @@ input[type="password"], input[type="email"], input[type="range"] {
     flex-wrap: wrap;
     gap: 0.5rem;
 }
+
+
+/* === MIERP GEOTRACK — MAPA INTERACTIVO & TIMELINE (v4.6) === */
+.trk-map-wrap {
+    background: radial-gradient(circle at 50% 35%, #0f253f 0%, #07111f 100%);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 0.4rem;
+    overflow: hidden;
+}
+.trk-progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-panel);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    margin: 0.45rem 0;
+}
+.trk-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), var(--success));
+    border-radius: 999px;
+    transition: width 0.3s ease;
+}
+.trk-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 195px;
+    overflow-y: auto;
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--accent);
+    margin: 0.65rem 0;
+}
+.trk-timeline-item {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.78rem;
+}
+@keyframes trkPulse {
+    0% { r: 6; opacity: 0.9; }
+    100% { r: 18; opacity: 0; }
+}
+.trk-radar-pulse {
+    animation: trkPulse 1.9s infinite ease-out;
+}

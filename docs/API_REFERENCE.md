@@ -1,6 +1,6 @@
-# Referencia Completa de API REST — MiERP Enterprise v4.4
+# Referencia Completa de API REST — MiERP Enterprise v4.7
 
-Catálogo verificado contra los **19 `@RestController`** (`103` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
+Catálogo verificado contra los **20 `@RestController`** (`129` endpoints) del repositorio. Documentación interactiva también disponible en `http://localhost:8080/swagger-ui.html`.
 
 ---
 
@@ -211,3 +211,19 @@ Disponible para toda empresa autenticada (PyME y Gran Empresa) con **Pool Multi-
 | `POST` | `/api/consultor/manual-query` | `M01` | Constructor Manual MiERP Vision (filtros, búsqueda libre, `RELATED`, agregaciones o MQL en contexto, Top N y tabla). |
 | `POST` | `/api/consultor/matriz-pivote` | `M01` | **Visual Matrix 2D MiERP Vision:** cruza Eje Filas × Eje Columnas con agregación o medida MQL en cada celda y totales cruzados. |
 | `POST` | `/api/consultor/mql/evaluar` | `M01` | **Motor MQL Seguro (35+ funciones):** `VAR..RETURN`, `CALCULATE`, `ALL`, `FILTER`, `RELATED`, `SUMX`/`AVERAGEX`/`MINX`/`MAXX`/`COUNTX`/`RANKX`, `MEDIAN`/`PERCENTILE`/`STDEV`/`VARP`, `SWITCH`/`IF`/`AND`/`OR`/`COALESCE`, `TOTALYTD`/`PREVIOUSMONTH`/`MOM_GROWTH`/`CAGR`. |
+
+---
+
+## 12. MiERP GeoTrack Multimodal — Seguimiento de Compras y Ventas en Mapa v4.7 (`/api/seguimiento`)
+
+Disponible para toda empresa autenticada (`M01_DASHBOARD_PRINCIPAL`) + verificador público HMAC-SHA256 sin login para clientes/proveedores. Soporta **6 modos de transporte**: `CAMION_PROPIO`, `CAMION_TERCERO`, `CORREO`, `AVION`, `BARCO` y `MULTIMODAL`.
+
+| Método | Ruta | Acceso / Módulo | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/seguimiento/envios` | `M01` | Lista envíos de compras y ventas filtrables por `?tipo=TODOS\|VENTA\|COMPRA&modo=TODOS\|CAMION_PROPIO\|CAMION_TERCERO\|CORREO\|AVION\|BARCO\|MULTIMODAL&q=...` con vehículo/vuelo/contenedor, carga, peso, historial GPS y enlace público HMAC. |
+| `GET` | `/api/seguimiento/buscar` | `M01` | Búsqueda directa por **código externo** (Correo, Carta de Porte, AWB aéreo, B/L marítimo, Remito) o **ID interno MiERP** (`MTRK-VTA-FLP-...`, `MTRK-CMP-AIR-...`, `MTRK-CMP-MAR-...`). |
+| `GET` | `/api/seguimiento/hubs` | `M01` | Catálogo de **28 hubs multimodales** (`TERRESTRE`, `AEROPUERTO`, `PUERTO` — Argentina, Hidrovía Paraná, Brasil, EE.UU., Europa y Asia) con coordenadas reales (`lat`, `lng`). |
+| `GET` | `/api/seguimiento/recomendar-transporte` | `M01` | **Recomendador Inteligente Multimodal** (`?tipoOperacion=&pesoKg=&urgente=&origenCiudad=&destinoCiudad=`): sugiere el transporte óptimo (`CAMION_PROPIO`, `CAMION_TERCERO`, `CORREO`, `AVION` o `BARCO`) según distancia Haversine, peso, urgencia y si es ruta nacional o internacional. |
+| `POST` | `/api/seguimiento/envios` | `M01` | Registra un envío multimodal de Compra o Venta (modo, operador, vehículo/vuelo/contenedor, chofer/naviera, carga, peso, volumen), genera su ID interno único y calcula distancia total Haversine (`@Auditable`). |
+| `POST` | `/api/seguimiento/envios/{id}/hitos` | `M01` | Registra un escaneo / hito GPS terrestre, aeroportuario o portuario, actualiza posición en mapa, recalcula km restantes y progreso `%`, y sella con `Ed25519` al entregar (`@Auditable`). |
+| `GET` | `/api/seguimiento/publico/{codigoInterno}` | **Público (`?token=`)** | Consulta pública para clientes/proveedores validada en tiempo constante con token HMAC-SHA256 (sin exponer datos privados del ERP). |

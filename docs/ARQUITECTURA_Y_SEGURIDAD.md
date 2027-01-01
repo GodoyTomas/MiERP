@@ -1,4 +1,4 @@
-# Arquitectura y Seguridad Zero-Trust — MiERP Enterprise v3.2
+# Arquitectura y Seguridad Zero-Trust — MiERP Enterprise v4.7
 
 Este documento detalla la arquitectura de software, las capas de defensa criptográfica y las optimizaciones de rendimiento implementadas en `MiERP`.
 
@@ -47,7 +47,7 @@ sequenceDiagram
 ## 3. Controles de Seguridad Zero-Trust Implementados
 
 ### 3.1 Autenticación, Sesiones y RBAC
-- **`SecurityConfig`:** exige `.authenticated()` para todo `/api/**`, permitiendo únicamente rutas públicas explícitas (`/api/auth/login`, `/api/empresas/onboarding`, `/api/boveda/verificar-publico/**`, `/api/portal/publico/**`, estáticos y Swagger).
+- **`SecurityConfig`:** exige `.authenticated()` para todo `/api/**`, permitiendo únicamente rutas públicas explícitas (`/api/auth/login`, `/api/empresas/onboarding`, `/api/boveda/verificar-publico/**`, `/api/portal/publico/**`, `/api/seguimiento/publico/**` con token HMAC-SHA256 en tiempo constante, estáticos y Swagger).
 - **JWT HMAC-SHA256 (`JwtTokenService`):** implementa RFC 7519 sin dependencias externas; embebe `sub`, `uid`, `empresaId`, `roles`, `mods`, `mfa`, `fp` (Device Fingerprint) y expiración (`28800s`).
 - **Anti-Session Hijacking (Device Binding):** cada JWT firmado incorpora la huella `SHA-256(User-Agent | IP)`. Reutilizar un token robado desde otro navegador/dispositivo responde `401 SESSION_HIJACKING_BLOCKED`.
 - **2FA TOTP (`TotpMfaService`):** estándar RFC 6238 compatible con Google Authenticator / Authy. `/api/auth/mfa/setup` y `/api/auth/mfa/activar` operan únicamente sobre el usuario autenticado en el JWT y no exponen códigos de prueba por defecto (`mierp.security.mfa-expose-demo-code=false`).
@@ -75,7 +75,8 @@ sequenceDiagram
 - **WAF Normalizado + Anti-OOM:** decodifica URL y escapes `\uXXXX` antes de evaluar firmas de SQLi, XSS, Path Traversal y Malware; rechaza binarios PE (`MZ`) / ELF; lee el stream de forma estrictamente acotada para ser inmune a ataques `Transfer-Encoding: chunked` OOM.
 - **Anti-Mass-Assignment y Validación de FKs:** todos los endpoints `POST` de alta fuerzan `setId(null)` y verifican pertenencia a `empresaId` de todas las claves foráneas (`sucursal`, `deposito`, `producto`, `proveedor`, `cliente`, `formula`, `cuenta`, `empleado`).
 - **Anti-SSRF IPv4/IPv6 (`AntiFraudeService`):** bloquea `localhost`, `[::1]`, `0.0.0.0`, `127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `fc00::/7`, `fe80::/10` y resolución DNS privada en Webhooks; `HttpClient` usa `Redirect.NEVER`.
-- **Anti-XSS Frontend y Anti-CSV Injection:** delegación DOM segura con `data-*` y `textContent` en tooltips (sin `onclick`/`onmousemove` inline con interpolación); neutralización de celdas CSV iniciadas en `=`, `+`, `-`, `@`, `\t`.
+- **Anti-XSS Frontend, Anti-CSV Injection y Seguridad GeoTrack:** delegación DOM segura con `data-*` y `textContent` en tooltips (sin `onclick`/`onmousemove` inline con interpolación); neutralización de celdas CSV/XLS iniciadas en `=`, `+`, `-`, `@`, `\t`; mapa geográfico 100% nativo SVG bajo `Content-Security-Policy` estricta (`script-src 'self'`, `connect-src 'self'`), `Permissions-Policy: geolocation=(self)` para captura GPS opcional y validación estricta `URI` de enlaces externos.
+- **Anti-DoS en Motor MQL y Protección de Pool Multi-Key IA:** límites estrictos de profundidad de recursión (`<= 40`), iteraciones/operaciones por fórmula (`<= 15.000`) y tamaño de expresión en `MqlVisionStudioService`, más protección anti-prompt-injection y aislamiento total de claves Gemini en `application-secret.properties` (nunca expuestas en logs ni respuestas REST).
 - **SOC Aislado por Tenant (`SecurityThreatMonitorService`):** estructuras concurrentes acotadas con eviction anti-memory-leak y eventos filtrados estrictamente por `empresaId`.
 
 ---
@@ -89,5 +90,6 @@ sequenceDiagram
    - `ValidadorModuloAspect`: TTL 60s por tenant.
    - `BusinessIntelligenceService` (Dashboard): TTL 20s con invalidación automática por eventos (`< 1 ms` en cache hit).
    - `AnaliticaEstrategicaService` (Panel 360° y MiERP Vision Studio): TTL 30s por `(empresaId, ejercicio, tipoProducto, condicionIva)` (`~16 ms` en cache hit).
+   - `MqlVisionStudioService` (Snapshot relacional RAM): TTL 30s por tenant (`< 15 ms` en consultas manuales, MQL y matrices pivote 2D).
 5. **Fast-Path de `DataSeeder`:** en arranques sucesivos con la BD ya sembrada y clave `Ed25519` vigente, omite las ~40 consultas idempotentes de siembra.
-6. **Lazy Loading por pestaña + Cache-Busting en Frontend:** cada vista consulta al backend solo al abrirse; `index.html` versiona `app.js?v=3.2` y `styles.css?v=3.2`.
+6. **Lazy Loading por pestaña + Cache-Busting en Frontend:** cada vista consulta al backend solo al abrirse; `index.html` versiona `app.js?v=4.7` y `styles.css?v=4.6`.

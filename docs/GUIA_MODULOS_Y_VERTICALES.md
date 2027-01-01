@@ -14,6 +14,12 @@ Esta guía describe cómo operar cada área de `MiERP` desde la interfaz web (`h
 
 ## 2. Flujos Integrados por Área
 
+### 🗺️ MiERP GeoTrack Multimodal — Seguimiento de Compras y Ventas en Mapa (`🗺️ Seguimiento & Mapa` — `M01`)
+- **6 Modos de Transporte según Producto y Operación:** registrá y filtrá envíos en **🚛 Camión Propio de la Empresa** (patente/chofer/remito), **🚚 Camión Contratado (Tercero)** (transporte/carta de porte), **📦 Correo / Courier** (`Correo Argentino`, `Andreani`, `OCA`), **✈️ Avión** (guía aérea `AWB` + número de vuelo), **🚢 Barco / Hidrovía** (`B/L` + contenedor/barcaza) y **🌐 Multimodal**.
+- **Recomendador Inteligente:** hacé clic en **`✨ Sugerir Transporte Óptimo según Carga y Ruta`** ingresando peso (kg), urgencia y origen/destino para que MiERP seleccione automáticamente el modo de transporte más rentable y rápido.
+- **Mapa Interactivo Dual (`🇦🇷 Argentina` ↔ `🌎 Global`):** cambia automáticamente a proyección global para importaciones/exportaciones aéreas (con **arcos curvos de vuelo**) y marítimas/fluviales desde Miami, Madrid, Santos, Rotterdam o Shanghái hacia los puertos/aeropuertos de Argentina e Hidrovía Paraná.
+- **Identificación Dual, GPS & Firma `Ed25519`:** cada operación tiene su código externo + ID interno MiERP (`MTRK-VTA-FLP-...`, `MTRK-CMP-AIR-...`, `MTRK-CMP-MAR-...`), actualización de hitos con `📡 Usar mi GPS`, entrega certificada con `Ed25519` y enlace público HMAC-SHA256.
+
 ### 🧠 Consultor Ciencias Empresariales, Radar Proactivo & MiERP Vision Studio & Motor MQL (`🧠 Consultor IA & MQL Studio` — `M01`)
 - **Pestaña 1 — Radar Proactivo + Consultor de Informes Multi-Formato:** revisá en vivo vencimientos (CAE, OCs, proveedores, impuestos ARCA F.931/IVA), alertas de stock con inversión de reposición y novedades operativas; redactá informes con **7 marcos de Ciencias Empresariales** y descargalos en **`📄 PDF`**, **`📝 Word (.doc)`**, **`📊 Excel Multi-Hoja (.xls)`** o **`📽️ PowerPoint (.pps)`**.
 - **Pestaña 2 — Laboratorio Manual MiERP Vision & Fórmulas MQL:** creá **relaciones personalizadas unidireccionales o bidireccionales** entre cualquier par de tablas, armá gráficos manuales y **Matrices Dinámicas 2D (Filas × Columnas)** en `< 15 ms`, y escribí medidas avanzadas con **35+ funciones MQL** (`VAR..RETURN`, `CALCULATE + ALL`, `FILTER`, `RELATED`, `SUMX`/`RANKX`, `MEDIAN`/`STDEV`, `TOTALYTD`, `PREVIOUSMONTH`, `MOM_GROWTH`, `CAGR`).
